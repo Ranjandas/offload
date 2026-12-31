@@ -1,16 +1,20 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gio;
-use offload_core::{DeviceInfo, DeviceKind};
+use gtk::{gio, glib};
+use offload_core::{DetectedCamera, DeviceInfo, DeviceKind, SystemCommandRunner, detect_cameras};
 
 /// Entry displayed in the sidebar for a connected volume, USB camera, or folder.
 #[derive(Debug, Clone)]
 pub struct SidebarDevice {
     pub info: DeviceInfo,
     pub mount: Option<gio::Mount>,
+    pub camera_port: Option<String>,
 }
 
 /// Callback invoked when the user selects a device or requests safe eject.
@@ -32,6 +36,8 @@ pub struct SidebarController {
     monitor: gio::VolumeMonitor,
     manual_folders: RefCell<Vec<SidebarDevice>>,
     cameras: RefCell<Vec<SidebarDevice>>,
+    detect_in_flight: Cell<bool>,
+    camera_poll_paused: Cell<bool>,
     callbacks: Rc<SidebarCallbacks>,
 }
 
@@ -75,6 +81,8 @@ impl SidebarController {
             monitor: gio::VolumeMonitor::get(),
             manual_folders: RefCell::new(Vec::new()),
             cameras: RefCell::new(Vec::new()),
+            detect_in_flight: Cell::new(false),
+            camera_poll_paused: Cell::new(false),
             callbacks: Rc::new(callbacks),
         });
 
@@ -83,6 +91,8 @@ impl SidebarController {
         controller.wire_list_selection(&controller.folders_list, "folders");
         controller.connect_volume_monitor();
         controller.refresh();
+        controller.refresh_cameras();
+        controller.start_camera_polling();
         controller
     }
 
@@ -126,15 +136,102 @@ impl SidebarController {
 
     fn connect_volume_monitor(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
-        self.monitor.connect_mount_added(move |_, _| {
+        self.monitor.connect_mount_added(move |_, mount| {
             if let Some(ctrl) = weak.upgrade() {
                 ctrl.refresh();
+                let uri = mount.root().uri();
+                if uri.starts_with("gphoto2://") || uri.starts_with("mtp://") {
+                    ctrl.refresh_cameras();
+                }
             }
         });
         let weak = Rc::downgrade(self);
-        self.monitor.connect_mount_removed(move |_, _| {
+        self.monitor.connect_mount_removed(move |_, mount| {
             if let Some(ctrl) = weak.upgrade() {
                 ctrl.refresh();
+                let uri = mount.root().uri();
+                if uri.starts_with("gphoto2://") || uri.starts_with("mtp://") {
+                    ctrl.refresh_cameras();
+                }
+            }
+        });
+    }
+
+    fn start_camera_polling(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_secs(4), move || {
+            let Some(ctrl) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            ctrl.refresh_cameras();
+            glib::ControlFlow::Continue
+        });
+    }
+
+    pub fn set_camera_polling_paused(&self, paused: bool) {
+        self.camera_poll_paused.set(paused);
+    }
+
+    pub fn refresh_cameras(self: &Rc<Self>) {
+        if self.detect_in_flight.get() || self.camera_poll_paused.get() {
+            return;
+        }
+        self.detect_in_flight.set(true);
+        let (tx, rx) = mpsc::channel::<Vec<DetectedCamera>>();
+
+        thread::spawn(move || {
+            let detected = match detect_cameras(&SystemCommandRunner) {
+                Ok(cams) => cams,
+                Err(err) => {
+                    tracing::debug!("gphoto2 auto-detect failed: {err}");
+                    Vec::new()
+                }
+            };
+            let _ = tx.send(detected);
+        });
+
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(50), move || {
+            let Some(ctrl) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            match rx.try_recv() {
+                Ok(detected) => {
+                    ctrl.detect_in_flight.set(false);
+                    let devices: Vec<SidebarDevice> = detected
+                        .into_iter()
+                        .map(|cam| SidebarDevice {
+                            info: DeviceInfo {
+                                id: format!("gphoto2:{}", cam.port),
+                                name: cam.model.clone(),
+                                model: Some(cam.model),
+                                kind: DeviceKind::UsbCamera,
+                                root_path: None,
+                                total_bytes: None,
+                                available_bytes: None,
+                            },
+                            mount: None,
+                            camera_port: Some(cam.port),
+                        })
+                        .collect();
+                    let changed = {
+                        let prev = ctrl.cameras.borrow();
+                        prev.len() != devices.len()
+                            || prev
+                                .iter()
+                                .zip(devices.iter())
+                                .any(|(a, b)| a.info.id != b.info.id || a.info.name != b.info.name)
+                    };
+                    if changed {
+                        ctrl.set_cameras(devices);
+                    }
+                    glib::ControlFlow::Break
+                }
+                Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    ctrl.detect_in_flight.set(false);
+                    glib::ControlFlow::Break
+                }
             }
         });
     }
@@ -165,6 +262,7 @@ impl SidebarController {
                     available_bytes: None,
                 },
                 mount: None,
+                camera_port: None,
             };
             self.manual_folders.borrow_mut().push(entry.clone());
             entry
@@ -175,14 +273,12 @@ impl SidebarController {
         dev
     }
 
-    #[allow(dead_code)]
     pub fn set_cameras(self: &Rc<Self>, cameras: Vec<SidebarDevice>) {
         *self.cameras.borrow_mut() = cameras;
         self.refresh();
     }
 
     /// Return any active `gvfs-gphoto2` or `mtp` mounts holding a USB camera lock.
-    #[allow(dead_code)]
     pub fn gvfs_camera_mounts(&self) -> Vec<gio::Mount> {
         self.monitor
             .mounts()
@@ -247,6 +343,7 @@ impl SidebarController {
                     available_bytes,
                 },
                 mount: Some(mount),
+                camera_port: None,
             });
         }
         out.sort_by(|a, b| a.info.name.cmp(&b.info.name));

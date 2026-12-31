@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -9,8 +9,9 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use offload_core::{
-    CameraPreset, CancelToken, Device, DeviceKind, ImportOptions, ImportProgress, ImportReport,
-    LocalDevice, MediaItem, ScanOptions, find_matching_preset, run_import,
+    CameraPreset, CancelToken, Device, DeviceKind, GphotoCamera, ImportOptions, ImportProgress,
+    ImportReport, LocalDevice, MediaItem, ScanOptions, SystemCommandRunner, find_matching_preset,
+    run_import,
 };
 
 use crate::import_bar::{
@@ -19,6 +20,12 @@ use crate::import_bar::{
 use crate::media_grid::MediaBrowser;
 use crate::preferences::{self, PreferencesCallbacks, PreferencesState};
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BannerAction {
+    RetryFailed,
+    RetryDevice,
+}
 
 pub struct WindowState {
     pub window: adw::ApplicationWindow,
@@ -37,9 +44,11 @@ pub struct WindowState {
     pub browser: Rc<MediaBrowser>,
     pub import_bar: Rc<ImportBar>,
     active_device: RefCell<Option<SidebarDevice>>,
+    active_camera: RefCell<Option<Arc<GphotoCamera>>>,
     import_cancel: RefCell<Option<CancelToken>>,
     last_failed_items: RefCell<Vec<MediaItem>>,
     last_import_options: RefCell<Option<ImportOptions>>,
+    banner_action: Cell<BannerAction>,
     group_raw_jpeg: Cell<bool>,
     default_import_folder: RefCell<PathBuf>,
     camera_presets: RefCell<Vec<CameraPreset>>,
@@ -189,9 +198,11 @@ pub fn build_and_present(app: &adw::Application) {
         browser,
         import_bar,
         active_device: RefCell::new(None),
+        active_camera: RefCell::new(None),
         import_cancel: RefCell::new(None),
         last_failed_items: RefCell::new(Vec::new()),
         last_import_options: RefCell::new(None),
+        banner_action: Cell::new(BannerAction::RetryFailed),
         group_raw_jpeg: Cell::new(
             preferences::load_settings()
                 .map(|s| s.boolean("group-raw-jpeg"))
@@ -203,8 +214,13 @@ pub fn build_and_present(app: &adw::Application) {
     let _ = state_slot.set(Rc::clone(&state));
 
     let state_retry = Rc::clone(&state);
-    status_banner.connect_button_clicked(move |_| {
-        retry_failed_items(&state_retry);
+    status_banner.connect_button_clicked(move |_| match state_retry.banner_action.get() {
+        BannerAction::RetryFailed => retry_failed_items(&state_retry),
+        BannerAction::RetryDevice => {
+            if let Some(dev) = state_retry.active_device.borrow().clone() {
+                on_device_selected(&state_retry, dev);
+            }
+        }
     });
 
     let state_counts = Rc::clone(&state);
@@ -423,15 +439,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
         .is_none_or(|prev| prev.info.id != dev.info.id);
     *state.active_device.borrow_mut() = Some(dev.clone());
 
-    let Some(root_path) = dev.info.root_path.clone() else {
-        state
-            .header_title
-            .set_subtitle("USB camera backend pending");
-        return;
-    };
-
     let dev_name = dev.info.name.clone();
-    let dev_name_for_ui = dev_name.clone();
     let dev_model = dev.info.model.clone();
     let dev_kind = dev.info.kind;
     let group_raw = state.group_raw_jpeg.get();
@@ -444,6 +452,43 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
             .unwrap_or_else(|| state.default_import_folder.borrow().clone());
         state.import_bar.set_destination(target);
     }
+
+    if dev_kind == DeviceKind::UsbCamera {
+        let Some(port) = dev.camera_port.clone() else {
+            state.header_title.set_subtitle("USB camera port missing");
+            state.status_hint_label.set_label("Error");
+            return;
+        };
+        let camera = ensure_active_camera(state, &dev_name, &port);
+        state.sidebar.set_camera_polling_paused(true);
+        let state_after_unmount = Rc::clone(state);
+        unmount_gvfs_cameras_then(state, move |unmount_res| {
+            if let Err(err_msg) = unmount_res {
+                state_after_unmount.sidebar.set_camera_polling_paused(false);
+                state_after_unmount.header_title.set_subtitle("Camera busy");
+                state_after_unmount.status_hint_label.set_label("Error");
+                state_after_unmount
+                    .banner_action
+                    .set(BannerAction::RetryDevice);
+                state_after_unmount
+                    .status_banner
+                    .set_button_label(Some("Retry"));
+                state_after_unmount.status_banner.set_title(&err_msg);
+                state_after_unmount.status_banner.set_revealed(true);
+                return;
+            }
+            scan_usb_camera(state_after_unmount, dev_name.clone(), camera, group_raw);
+        });
+        return;
+    }
+
+    *state.active_camera.borrow_mut() = None;
+    let Some(root_path) = dev.info.root_path.clone() else {
+        state.header_title.set_subtitle("No path available");
+        return;
+    };
+
+    let dev_name_for_ui = dev_name.clone();
     let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
 
     thread::spawn(move || {
@@ -458,9 +503,102 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
         let _ = tx.send(res);
     });
 
+    poll_scan_result(state, dev_name_for_ui, rx, false);
+}
+
+fn ensure_active_camera(state: &Rc<WindowState>, name: &str, port: &str) -> Arc<GphotoCamera> {
+    if let Some(existing) = state.active_camera.borrow().as_ref()
+        && existing.port() == port
+    {
+        return Arc::clone(existing);
+    }
+    let camera = Arc::new(GphotoCamera::new(
+        name.to_string(),
+        port.to_string(),
+        Arc::new(SystemCommandRunner),
+    ));
+    *state.active_camera.borrow_mut() = Some(Arc::clone(&camera));
+    camera
+}
+
+fn unmount_gvfs_cameras_then<F>(state: &Rc<WindowState>, on_done: F)
+where
+    F: FnOnce(std::result::Result<(), String>) + 'static,
+{
+    let mounts = state.sidebar.gvfs_camera_mounts();
+    if mounts.is_empty() {
+        on_done(Ok(()));
+        return;
+    }
+
+    let remaining = Rc::new(Cell::new(mounts.len()));
+    let first_error: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let on_done = Rc::new(RefCell::new(Some(on_done)));
+
+    for mount in mounts {
+        let rem = Rc::clone(&remaining);
+        let err_slot = Rc::clone(&first_error);
+        let cb = Rc::clone(&on_done);
+        let mount_name = mount.name().to_string();
+        mount.unmount_with_operation(
+            gio::MountUnmountFlags::NONE,
+            gio::MountOperation::NONE,
+            gio::Cancellable::NONE,
+            move |res| {
+                if let Err(err) = res
+                    && err_slot.borrow().is_none()
+                {
+                    *err_slot.borrow_mut() = Some(format!(
+                        "Could not unmount {mount_name} before claiming camera: {err}"
+                    ));
+                }
+                let left = rem.get().saturating_sub(1);
+                rem.set(left);
+                if left == 0
+                    && let Some(done) = cb.borrow_mut().take()
+                {
+                    match err_slot.borrow_mut().take() {
+                        Some(msg) => done(Err(msg)),
+                        None => done(Ok(())),
+                    }
+                }
+            },
+        );
+    }
+}
+
+fn scan_usb_camera(
+    state: Rc<WindowState>,
+    dev_name: String,
+    camera: Arc<GphotoCamera>,
+    group_raw: bool,
+) {
+    let dev_name_for_ui = dev_name.clone();
+    let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
+
+    thread::spawn(move || {
+        let res = camera.list_media(&ScanOptions {
+            group_raw_jpeg: group_raw,
+            scan_full_volume: false,
+        });
+        let _ = tx.send(res);
+    });
+
+    poll_scan_result(&state, dev_name_for_ui, rx, true);
+}
+
+fn poll_scan_result(
+    state: &Rc<WindowState>,
+    dev_name_for_ui: String,
+    rx: mpsc::Receiver<offload_core::Result<Vec<MediaItem>>>,
+    is_usb_camera: bool,
+) {
     let state_clone = Rc::clone(state);
     glib::timeout_add_local(Duration::from_millis(16), move || match rx.try_recv() {
         Ok(Ok(items)) => {
+            if is_usb_camera {
+                state_clone.sidebar.set_camera_polling_paused(false);
+            }
             tracing::debug!(device = %dev_name_for_ui, count = items.len(), "Device scan complete");
             state_clone.status_hint_label.set_label("Ready");
             state_clone
@@ -470,14 +608,24 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
             glib::ControlFlow::Break
         }
         Ok(Err(err)) => {
+            if is_usb_camera {
+                state_clone.sidebar.set_camera_polling_paused(false);
+            }
             state_clone.header_title.set_subtitle("Scan failed");
             state_clone.status_hint_label.set_label("Error");
+            state_clone.banner_action.set(BannerAction::RetryDevice);
+            state_clone.status_banner.set_button_label(Some("Retry"));
             state_clone.status_banner.set_title(&err.to_string());
             state_clone.status_banner.set_revealed(true);
             glib::ControlFlow::Break
         }
         Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-        Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        Err(mpsc::TryRecvError::Disconnected) => {
+            if is_usb_camera {
+                state_clone.sidebar.set_camera_polling_paused(false);
+            }
+            glib::ControlFlow::Break
+        }
     });
 }
 
@@ -535,8 +683,22 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     let Some(dev) = state.active_device.borrow().clone() else {
         return;
     };
-    let Some(root_path) = dev.info.root_path.clone() else {
-        return;
+    let is_usb_camera = dev.info.kind == DeviceKind::UsbCamera;
+    let camera = if is_usb_camera {
+        let Some(port) = dev.camera_port.clone() else {
+            return;
+        };
+        Some(ensure_active_camera(state, &dev.info.name, &port))
+    } else {
+        None
+    };
+    let root_path = if is_usb_camera {
+        None
+    } else {
+        let Some(path) = dev.info.root_path.clone() else {
+            return;
+        };
+        Some(path)
     };
 
     let cancel = CancelToken::new();
@@ -545,6 +707,9 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     state.status_banner.set_revealed(false);
     state.import_bar.set_importing(true);
     state.status_hint_label.set_label("Importing…");
+    if is_usb_camera {
+        state.sidebar.set_camera_polling_paused(true);
+    }
 
     tracing::debug!(
         device = %dev.info.name,
@@ -559,13 +724,19 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     let (tx, rx) = mpsc::channel::<ImportEvent>();
 
     thread::spawn(move || {
-        let local = match dev.info.kind {
-            DeviceKind::SdCard => LocalDevice::new_sd_card(dev.info.name, root_path),
-            _ => LocalDevice::new_folder(dev.info.name, root_path),
+        let report = if let Some(cam) = camera {
+            run_import(&*cam, &targets, &options, &cancel, |prog| {
+                let _ = tx.send(ImportEvent::Progress(prog.clone()));
+            })
+        } else {
+            let local = match dev.info.kind {
+                DeviceKind::SdCard => LocalDevice::new_sd_card(dev.info.name, root_path.unwrap()),
+                _ => LocalDevice::new_folder(dev.info.name, root_path.unwrap()),
+            };
+            run_import(&local, &targets, &options, &cancel, |prog| {
+                let _ = tx.send(ImportEvent::Progress(prog.clone()));
+            })
         };
-        let report = run_import(&local, &targets, &options, &cancel, |prog| {
-            let _ = tx.send(ImportEvent::Progress(prog.clone()));
-        });
         let _ = tx.send(ImportEvent::Finished(report));
     });
 
@@ -582,6 +753,9 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                     );
                 }
                 Ok(ImportEvent::Finished(report)) => {
+                    if is_usb_camera {
+                        state_clone.sidebar.set_camera_polling_paused(false);
+                    }
                     state_clone.import_bar.set_importing(false);
                     *state_clone.import_cancel.borrow_mut() = None;
                     state_clone.status_hint_label.set_label("Ready");
@@ -599,6 +773,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                             .collect();
                         *state_clone.last_failed_items.borrow_mut() = retry_list;
                         state_clone.browser.set_failed_ids(failed_ids);
+                        state_clone.banner_action.set(BannerAction::RetryFailed);
                         state_clone.status_banner.set_button_label(Some(&format!(
                             "Retry Failed ({})",
                             report.failed.len()
