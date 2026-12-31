@@ -79,6 +79,7 @@ pub struct SelectionCounts {
 }
 
 type SelectionChangedCb = Box<dyn Fn(SelectionCounts)>;
+type ActivePicture = (String, u64, gtk::Picture, CancelToken);
 
 pub struct MediaBrowser {
     pub root: gtk::Stack,
@@ -99,8 +100,8 @@ pub struct MediaBrowser {
     cancel_token: RefCell<CancelToken>,
     generation: Cell<u64>,
     thumb_tx: mpsc::Sender<ThumbResult>,
-    /// Live `GtkPicture` widgets keyed by `item_id` for updating when worker finishes.
-    active_pictures: Rc<RefCell<Vec<(String, u64, gtk::Picture)>>>,
+    /// Live `GtkPicture` widgets keyed by `item_id` with per-bind cancellation tokens.
+    active_pictures: Rc<RefCell<Vec<ActivePicture>>>,
     on_selection_changed: Rc<RefCell<Option<SelectionChangedCb>>>,
 }
 
@@ -122,8 +123,7 @@ impl MediaBrowser {
         }));
 
         let (thumb_tx, thumb_rx) = mpsc::channel::<ThumbResult>();
-        let active_pictures: Rc<RefCell<Vec<(String, u64, gtk::Picture)>>> =
-            Rc::new(RefCell::new(Vec::new()));
+        let active_pictures: Rc<RefCell<Vec<ActivePicture>>> = Rc::new(RefCell::new(Vec::new()));
 
         let browser = Rc::new(Self {
             root: gtk::Stack::builder()
@@ -212,7 +212,7 @@ impl MediaBrowser {
                     .and_then(|bytes| decode_scaled_texture(bytes, res.orientation));
 
                 let pics_ref = pics.borrow();
-                for (id, epoch, pic) in pics_ref.iter() {
+                for (id, epoch, pic, _) in pics_ref.iter() {
                     if *id == res.item_id && *epoch == current_gen {
                         if let Some(tex) = &texture {
                             pic.set_paintable(Some(tex));
@@ -472,25 +472,23 @@ impl MediaBrowser {
     fn request_thumbnail(&self, entry: &MediaEntry, picture: &gtk::Picture) {
         let item_id = entry.item.id.clone();
         let epoch = self.generation.get();
-        let token = self.cancel_token.borrow().clone();
+        let epoch_token = self.cancel_token.borrow().clone();
+        let widget_token = CancelToken::new();
         let cache = Arc::clone(&self.cache);
         let tx = self.thumb_tx.clone();
         let is_video = entry.item.kind == FileKind::Video;
 
-        self.active_pictures
-            .borrow_mut()
-            .push((item_id.clone(), epoch, picture.clone()));
-
         if is_video {
-            let _ = tx.send(ThumbResult {
-                item_id,
-                generation: epoch,
-                jpeg_bytes: None,
-                orientation: None,
-                is_video: true,
-            });
+            picture.set_paintable(gdk::Paintable::NONE);
             return;
         }
+
+        self.active_pictures.borrow_mut().push((
+            item_id.clone(),
+            epoch,
+            picture.clone(),
+            widget_token.clone(),
+        ));
 
         let source_path = entry
             .item
@@ -509,11 +507,23 @@ impl MediaBrowser {
                 .unwrap_or_else(|| entry.item.primary.clone());
             let cache_key = CacheKey::new(&target_file.id, target_file.size, target_file.modified);
 
-            self.camera_pool.submit(token.clone(), move || {
-                if token.is_cancelled() {
+            // Fast path: render already-cached in-memory thumbnails immediately without
+            // queueing behind slow USB camera requests.
+            if let Some(bytes) = cache.get_memory(&cache_key) {
+                if let Some(tex) = decode_scaled_texture(&bytes, None) {
+                    picture.set_paintable(Some(&tex));
+                }
+                return;
+            }
+
+            // Second fast path: check disk cache on the local worker pool first, and only
+            // enqueue a USB camera request on a true cache miss.
+            let camera_pool = Arc::clone(&self.camera_pool);
+            self.pool.submit(widget_token.clone(), move || {
+                if epoch_token.is_cancelled() || widget_token.is_cancelled() {
                     return;
                 }
-                if let Some(cached) = cache.get(&cache_key) {
+                if let Some(cached) = cache.get_disk(&cache_key) {
                     let _ = tx.send(ThumbResult {
                         item_id,
                         generation: epoch,
@@ -523,18 +533,26 @@ impl MediaBrowser {
                     });
                     return;
                 }
-                if let Ok(bytes) = camera.get_thumbnail(&target_file) {
-                    let _ = cache.insert(&cache_key, bytes.clone());
-                    if !token.is_cancelled() {
-                        let _ = tx.send(ThumbResult {
-                            item_id,
-                            generation: epoch,
-                            jpeg_bytes: Some(bytes),
-                            orientation: None,
-                            is_video: false,
-                        });
+                let camera_token = widget_token.clone();
+                camera_pool.submit(camera_token, move || {
+                    if epoch_token.is_cancelled() || widget_token.is_cancelled() {
+                        return;
                     }
-                }
+                    if let Ok(bytes) = camera.get_thumbnail(&target_file) {
+                        if !epoch_token.is_cancelled() {
+                            let _ = cache.insert(&cache_key, bytes.clone());
+                        }
+                        if !epoch_token.is_cancelled() && !widget_token.is_cancelled() {
+                            let _ = tx.send(ThumbResult {
+                                item_id,
+                                generation: epoch,
+                                jpeg_bytes: Some(bytes),
+                                orientation: None,
+                                is_video: false,
+                            });
+                        }
+                    }
+                });
             });
             return;
         };
@@ -543,12 +561,20 @@ impl MediaBrowser {
         let mtime = entry.item.primary.modified;
         let cache_key = CacheKey::new(&path.to_string_lossy(), file_size, mtime);
 
-        // Fast memory/disk cache hit check happens off main thread inside the bounded pool.
-        self.pool.submit(token.clone(), move || {
-            if token.is_cancelled() {
+        // Fast memory cache hit renders immediately without worker roundtrip.
+        if let Some(bytes) = cache.get_memory(&cache_key) {
+            if let Some(tex) = decode_scaled_texture(&bytes, None) {
+                picture.set_paintable(Some(&tex));
+            }
+            return;
+        }
+
+        // Disk cache hit check and embedded JPEG extraction happen off main thread.
+        self.pool.submit(widget_token.clone(), move || {
+            if epoch_token.is_cancelled() || widget_token.is_cancelled() {
                 return;
             }
-            if let Some(cached) = cache.get(&cache_key) {
+            if let Some(cached) = cache.get_disk(&cache_key) {
                 let _ = tx.send(ThumbResult {
                     item_id,
                     generation: epoch,
@@ -559,8 +585,10 @@ impl MediaBrowser {
                 return;
             }
             if let Ok(Preview::Jpeg { bytes, metadata }) = extract_preview(&path) {
-                let _ = cache.insert(&cache_key, bytes.clone());
-                if !token.is_cancelled() {
+                if !epoch_token.is_cancelled() {
+                    let _ = cache.insert(&cache_key, bytes.clone());
+                }
+                if !epoch_token.is_cancelled() && !widget_token.is_cancelled() {
                     let _ = tx.send(ThumbResult {
                         item_id,
                         generation: epoch,
@@ -717,7 +745,14 @@ impl MediaBrowser {
                     .and_then(|c| c.downcast::<gtk::Picture>().ok())
             {
                 picture.set_paintable(gdk::Paintable::NONE);
-                active_pics.borrow_mut().retain(|(_, _, p)| p != &picture);
+                active_pics.borrow_mut().retain(|(_, _, p, tok)| {
+                    if p == &picture {
+                        tok.cancel();
+                        false
+                    } else {
+                        true
+                    }
+                });
             }
         });
 
@@ -847,7 +882,14 @@ impl MediaBrowser {
                     .and_then(|c| c.downcast::<gtk::Picture>().ok())
             {
                 picture.set_paintable(gdk::Paintable::NONE);
-                active_pics.borrow_mut().retain(|(_, _, p)| p != &picture);
+                active_pics.borrow_mut().retain(|(_, _, p, tok)| {
+                    if p == &picture {
+                        tok.cancel();
+                        false
+                    } else {
+                        true
+                    }
+                });
             }
         });
 
