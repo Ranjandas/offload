@@ -314,9 +314,9 @@
           <article class="card">
             <h3>SD cards &amp; USB cameras</h3>
             <p>
-              Auto-detects removable drives via GIO and USB cameras via background
-              <code>gphoto2</code> polling. Automatically unmounts competing GVFS camera mounts,
-              serializes PTP requests, and caches lazy thumbnails.
+              Auto-detects removable drives via GIO and connects directly via a persistent
+              in-process <code>libgphoto2</code> session — unmounting competing GVFS locks,
+              cancelling off-screen fetches, and streaming cached previews straight to memory.
             </p>
           </article>
           <article class="card">

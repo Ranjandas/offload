@@ -9,9 +9,8 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use offload_core::{
-    CameraPreset, CancelToken, Device, DeviceKind, GphotoCamera, ImportOptions, ImportProgress,
-    ImportReport, LocalDevice, MediaItem, ScanOptions, SystemCommandRunner, find_matching_preset,
-    run_import,
+    CameraPreset, CancelToken, Device, DeviceKind, ImportOptions, ImportProgress, ImportReport,
+    LibgphotoCamera, LocalDevice, MediaItem, ScanOptions, find_matching_preset, run_import,
 };
 
 use crate::import_bar::{
@@ -44,7 +43,7 @@ pub struct WindowState {
     pub browser: Rc<MediaBrowser>,
     pub import_bar: Rc<ImportBar>,
     active_device: RefCell<Option<SidebarDevice>>,
-    active_camera: RefCell<Option<Arc<GphotoCamera>>>,
+    active_camera: RefCell<Option<Arc<LibgphotoCamera>>>,
     import_cancel: RefCell<Option<CancelToken>>,
     last_failed_items: RefCell<Vec<MediaItem>>,
     last_import_options: RefCell<Option<ImportOptions>>,
@@ -296,6 +295,9 @@ pub fn build_and_present(app: &adw::Application) {
         if let Some(token) = state_close.import_cancel.borrow().as_ref() {
             token.cancel();
         }
+        if let Some(cam) = state_close.active_camera.borrow_mut().take() {
+            cam.close();
+        }
         glib::Propagation::Proceed
     });
 
@@ -482,7 +484,9 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
         return;
     }
 
-    *state.active_camera.borrow_mut() = None;
+    if let Some(prev) = state.active_camera.borrow_mut().take() {
+        prev.close();
+    }
     let Some(root_path) = dev.info.root_path.clone() else {
         state.header_title.set_subtitle("No path available");
         return;
@@ -506,17 +510,16 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     poll_scan_result(state, dev_name_for_ui, rx, None);
 }
 
-fn ensure_active_camera(state: &Rc<WindowState>, name: &str, port: &str) -> Arc<GphotoCamera> {
+fn ensure_active_camera(state: &Rc<WindowState>, name: &str, port: &str) -> Arc<LibgphotoCamera> {
     if let Some(existing) = state.active_camera.borrow().as_ref()
         && existing.port() == port
     {
         return Arc::clone(existing);
     }
-    let camera = Arc::new(GphotoCamera::new(
-        name.to_string(),
-        port.to_string(),
-        Arc::new(SystemCommandRunner),
-    ));
+    if let Some(prev) = state.active_camera.borrow_mut().take() {
+        prev.close();
+    }
+    let camera = Arc::new(LibgphotoCamera::new(name.to_string(), port.to_string()));
     *state.active_camera.borrow_mut() = Some(Arc::clone(&camera));
     camera
 }
@@ -570,7 +573,7 @@ where
 fn scan_usb_camera(
     state: Rc<WindowState>,
     dev_name: String,
-    camera: Arc<GphotoCamera>,
+    camera: Arc<LibgphotoCamera>,
     group_raw: bool,
 ) {
     let dev_name_for_ui = dev_name.clone();
@@ -592,7 +595,7 @@ fn poll_scan_result(
     state: &Rc<WindowState>,
     dev_name_for_ui: String,
     rx: mpsc::Receiver<offload_core::Result<Vec<MediaItem>>>,
-    camera: Option<Arc<GphotoCamera>>,
+    camera: Option<Arc<LibgphotoCamera>>,
 ) {
     let is_usb_camera = camera.is_some();
     let state_clone = Rc::clone(state);

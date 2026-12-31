@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use offload_core::{DetectedCamera, DeviceInfo, DeviceKind, SystemCommandRunner, detect_cameras};
+use offload_core::{DetectedCamera, DeviceInfo, DeviceKind, detect_cameras_native};
 
 /// Entry displayed in the sidebar for a connected volume, USB camera, or folder.
 #[derive(Debug, Clone)]
@@ -180,10 +180,10 @@ impl SidebarController {
         let (tx, rx) = mpsc::channel::<Vec<DetectedCamera>>();
 
         thread::spawn(move || {
-            let detected = match detect_cameras(&SystemCommandRunner) {
+            let detected = match detect_cameras_native() {
                 Ok(cams) => cams,
                 Err(err) => {
-                    tracing::debug!("gphoto2 auto-detect failed: {err}");
+                    tracing::debug!("libgphoto2 auto-detect failed: {err}");
                     Vec::new()
                 }
             };
