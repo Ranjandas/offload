@@ -7,6 +7,7 @@ pub mod cache;
 pub mod camera_gphoto;
 pub mod device;
 pub mod error;
+pub mod filter;
 pub mod importer;
 pub mod preview;
 pub mod templates;
@@ -25,6 +26,9 @@ pub use device::{
     group_media_files,
 };
 pub use error::{OffloadError, Result};
+pub use filter::{
+    CategorySummary, FileCategory, FileTypeFilter, available_categories, narrow_item,
+};
 pub use importer::{
     DuplicateMode, FailedItem, ImportOptions, ImportProgress, ImportReport, hash_local_file,
     run_import,

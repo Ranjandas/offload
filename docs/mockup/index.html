@@ -1021,6 +1021,80 @@
     width: 210px;
   }
 
+  .popover-filter {
+    top: 48px;
+    bottom: auto;
+    right: 84px;
+    width: 276px;
+    padding: 12px;
+  }
+
+  .filter-check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .filter-check-row:hover {
+    background: var(--row-hover);
+  }
+
+  .filter-check-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .filter-check-left input[type="checkbox"] {
+    accent-color: var(--accent-bg);
+    width: 15px;
+    height: 15px;
+    cursor: pointer;
+  }
+
+  .filter-ext-hint {
+    font-size: 11px;
+    color: var(--muted-fg);
+  }
+
+  .filter-pair-note {
+    font-size: 11px;
+    line-height: 1.38;
+    color: var(--muted-fg);
+    background: var(--subtle-bg);
+    padding: 6px 8px;
+    border-radius: 6px;
+    margin: 6px 0 8px;
+  }
+
+  .filter-reset-btn {
+    width: 100%;
+    height: 30px;
+    margin-top: 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent-text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .filter-reset-btn:hover:not(:disabled) {
+    background: var(--row-hover);
+  }
+
+  .filter-reset-btn:disabled {
+    color: var(--muted-fg);
+    opacity: 0.5;
+    cursor: default;
+  }
+
   .pop-item {
     display: flex;
     align-items: center;
@@ -1393,11 +1467,12 @@
         </div>
 
         <div class="header-right">
-          <button class="btn" id="filterImportedBtn" title="Hide files already present in destination">
+          <button class="btn" id="filterBtn" title="Filter by file type or import status">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
             </svg>
-            <span id="filterLabel">Hide Imported</span>
+            <span id="filterLabel">Filter</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <button class="btn btn-flat btn-icon" id="menuBtn" title="Main Menu">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -1409,6 +1484,27 @@
           </div>
         </div>
       </header>
+
+      <!-- Filter Popover (GNOME HIG, dynamically populated per device) -->
+      <div class="popover popover-filter" id="filterPopover">
+        <div class="pop-group-label" style="padding: 2px 8px 4px;">File Type</div>
+        <div id="filterTypeList"></div>
+        <div class="filter-pair-note">
+          No type checked = <strong>All Types</strong>. Filtering <strong>RAW</strong> on a RAW+JPG pair imports only the RAW file (+ sidecars).
+        </div>
+
+        <div class="pop-sep"></div>
+
+        <div class="pop-row" style="padding: 4px 6px;">
+          <div>
+            <div style="font-weight:600; font-size:13px;">Hide already imported</div>
+            <div class="pop-row-sub">Matches destination live</div>
+          </div>
+          <button class="adw-switch" id="hideImportedSwitch" role="switch" aria-checked="false"></button>
+        </div>
+
+        <button class="filter-reset-btn" id="resetFiltersBtn" disabled>Reset Filters</button>
+      </div>
 
       <!-- Main Menu Popover -->
       <div class="popover popover-menu" id="mainMenuPopover">
@@ -1716,6 +1812,7 @@
         { id: "n10",stem: "DSC_0410", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 12:04", sizeMB: 34.0, rawMB: 25.5, jpgMB: 8.5, imported: false, palette: ["#0b486b","#f56217","#f7b733","#1e272e"] },
         { id: "n11",stem: "DSC_0411", raw: null,   jpg: null,   type: "MOV",     date: "2026-12-31 12:15", sizeMB: 184.0,rawMB: 0,    jpgMB: 0,   imported: false, duration: "0:24", palette: ["#141e30","#243b55","#4b6cb7","#182848"] },
         { id: "n12",stem: "DSC_0412", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 16:40", sizeMB: 35.9, rawMB: 27.0, jpgMB: 8.9, imported: false, palette: ["#2b5876","#4e4376","#f857a6","#ff5858"] },
+        { id: "n13",stem: "DSC_0413", raw: null,   jpg: null,   type: "PNG",     date: "2026-12-31 16:52", sizeMB: 4.6,  rawMB: 0,    jpgMB: 0,   imported: false, palette: ["#005c97","#363795","#74ebd5","#1f1c2c"] },
       ]
     },
     {
@@ -1761,6 +1858,7 @@
     activeDeviceId: "sd-zf",
     view: "grid",          // grid | list
     hideImported: false,
+    typeFilters: new Set(), // empty = all types; values: RAW, JPG, PNG, MOV
     groupRawJpg: true,
     selectedIds: new Set(),
     failedIds: new Set(),
@@ -1781,43 +1879,120 @@
   function getDisplayedItems() {
     const dev = getActiveDevice();
     if (!dev) return [];
+    const activeTypes = state.typeFilters;
+    const hasTypeFilter = activeTypes.size > 0;
+    const wantsRaw = !hasTypeFilter || activeTypes.has("RAW");
+    const wantsJpg = !hasTypeFilter || activeTypes.has("JPG");
+    const wantsPng = !hasTypeFilter || activeTypes.has("PNG");
+    const wantsMov = !hasTypeFilter || activeTypes.has("MOV");
+
     let list = [];
     for (const item of dev.items) {
-      if (state.groupRawJpg || item.type !== "RAW+JPG") {
+      if (item.type === "RAW+JPG") {
+        if (state.groupRawJpg) {
+          if (wantsRaw && wantsJpg) {
+            list.push({
+              id: item.id,
+              name: `${item.stem}${item.raw} + ${item.jpg}`,
+              shortName: item.stem,
+              type: "RAW+JPG",
+              date: item.date,
+              sizeMB: item.sizeMB,
+              imported: item.imported,
+              palette: item.palette,
+            });
+          } else if (wantsRaw) {
+            list.push({
+              id: item.id,
+              name: `${item.stem}${item.raw}`,
+              shortName: `${item.stem}${item.raw}`,
+              type: "RAW",
+              date: item.date,
+              sizeMB: item.rawMB,
+              imported: item.imported,
+              palette: item.palette,
+            });
+          } else if (wantsJpg) {
+            list.push({
+              id: item.id,
+              name: `${item.stem}${item.jpg}`,
+              shortName: `${item.stem}${item.jpg}`,
+              type: "JPG",
+              date: item.date,
+              sizeMB: item.jpgMB,
+              imported: item.imported,
+              palette: item.palette,
+            });
+          }
+        } else {
+          if (wantsRaw) {
+            list.push({
+              id: item.id + "_raw",
+              name: `${item.stem}${item.raw}`,
+              shortName: `${item.stem}${item.raw}`,
+              type: "RAW",
+              date: item.date,
+              sizeMB: item.rawMB,
+              imported: item.imported,
+              palette: item.palette,
+            });
+          }
+          if (wantsJpg) {
+            list.push({
+              id: item.id + "_jpg",
+              name: `${item.stem}${item.jpg}`,
+              shortName: `${item.stem}${item.jpg}`,
+              type: "JPG",
+              date: item.date,
+              sizeMB: item.jpgMB,
+              imported: item.imported,
+              palette: item.palette,
+            });
+          }
+        }
+      } else if (item.type === "RAW" && wantsRaw) {
         list.push({
           id: item.id,
-          name: item.type === "RAW+JPG" ? `${item.stem}${item.raw} + ${item.jpg}` :
-                item.type === "RAW" ? `${item.stem}${item.raw}` :
-                item.type === "JPG" ? `${item.stem}${item.jpg}` :
-                `${item.stem}.MOV`,
-          shortName: item.type === "MOV" ? `${item.stem}.MOV` : item.stem,
-          type: item.type,
+          name: `${item.stem}${item.raw}`,
+          shortName: item.stem,
+          type: "RAW",
+          date: item.date,
+          sizeMB: item.sizeMB,
+          imported: item.imported,
+          palette: item.palette,
+        });
+      } else if (item.type === "JPG" && wantsJpg) {
+        list.push({
+          id: item.id,
+          name: `${item.stem}${item.jpg}`,
+          shortName: item.stem,
+          type: "JPG",
+          date: item.date,
+          sizeMB: item.sizeMB,
+          imported: item.imported,
+          palette: item.palette,
+        });
+      } else if (item.type === "PNG" && wantsPng) {
+        list.push({
+          id: item.id,
+          name: `${item.stem}.PNG`,
+          shortName: `${item.stem}.PNG`,
+          type: "PNG",
+          date: item.date,
+          sizeMB: item.sizeMB,
+          imported: item.imported,
+          palette: item.palette,
+        });
+      } else if (item.type === "MOV" && wantsMov) {
+        list.push({
+          id: item.id,
+          name: `${item.stem}.MOV`,
+          shortName: `${item.stem}.MOV`,
+          type: "MOV",
           date: item.date,
           sizeMB: item.sizeMB,
           imported: item.imported,
           duration: item.duration,
-          palette: item.palette,
-        });
-      } else {
-        // Ungrouped: split RAW+JPG into two separate tiles
-        list.push({
-          id: item.id + "_raw",
-          name: `${item.stem}${item.raw}`,
-          shortName: `${item.stem}${item.raw}`,
-          type: "RAW",
-          date: item.date,
-          sizeMB: item.rawMB,
-          imported: item.imported,
-          palette: item.palette,
-        });
-        list.push({
-          id: item.id + "_jpg",
-          name: `${item.stem}${item.jpg}`,
-          shortName: `${item.stem}${item.jpg}`,
-          type: "JPG",
-          date: item.date,
-          sizeMB: item.jpgMB,
-          imported: item.imported,
           palette: item.palette,
         });
       }
@@ -1965,6 +2140,59 @@
     actionBar.style.display = "flex";
 
     const dev = getActiveDevice();
+    // Build dynamic available file types from the current device
+    const typeCounts = new Map();
+    const typeExts = new Map();
+    const recordType = (key, ext) => {
+      typeCounts.set(key, (typeCounts.get(key) || 0) + 1);
+      if (!typeExts.has(key)) typeExts.set(key, new Set());
+      if (ext) typeExts.get(key).add(ext.toUpperCase());
+    };
+    for (const item of dev.items) {
+      if (item.type === "RAW+JPG") {
+        recordType("RAW", item.raw);
+        recordType("JPG", item.jpg);
+      } else if (item.type === "RAW") {
+        recordType("RAW", item.raw);
+      } else if (item.type === "JPG") {
+        recordType("JPG", item.jpg);
+      } else if (item.type === "PNG") {
+        recordType("PNG", ".PNG");
+      } else if (item.type === "MOV") {
+        recordType("MOV", ".MOV");
+      }
+    }
+    // Auto-clear any selected type filter not present on this device
+    for (const selected of [...state.typeFilters]) {
+      if (!typeCounts.has(selected)) state.typeFilters.delete(selected);
+    }
+
+    const typeLabels = { RAW: "RAW", JPG: "JPEG", PNG: "PNG", MOV: "Video" };
+    const typeListEl = document.getElementById("filterTypeList");
+    typeListEl.innerHTML = ["RAW", "JPG", "PNG", "MOV"]
+      .filter(k => typeCounts.has(k))
+      .map(k => {
+        const exts = [...typeExts.get(k)].join(", ");
+        const checked = state.typeFilters.has(k) ? "checked" : "";
+        return `
+          <label class="filter-check-row">
+            <span class="filter-check-left">
+              <input type="checkbox" class="filter-type-cb" value="${k}" ${checked} />
+              <span>${typeLabels[k]}</span>
+            </span>
+            <span class="filter-ext-hint">${exts} · ${typeCounts.get(k)}</span>
+          </label>`;
+      })
+      .join("");
+    typeListEl.querySelectorAll(".filter-type-cb").forEach(cb => {
+      cb.addEventListener("change", () => {
+        if (cb.checked) state.typeFilters.add(cb.value);
+        else state.typeFilters.delete(cb.value);
+        state.selectedIds.clear();
+        renderMedia();
+      });
+    });
+
     const items = getDisplayedItems();
     const totalCount = dev.items.length;
     const importedCount = dev.items.filter(i => i.imported).length;
@@ -1978,9 +2206,21 @@
     const selectAllBtn = document.getElementById("selectAllBtn");
     selectAllBtn.textContent = state.selectedIds.size === items.length && items.length > 0 ? "Select None" : "Select All";
 
-    const filterBtn = document.getElementById("filterImportedBtn");
-    filterBtn.classList.toggle("toggled", state.hideImported);
-    document.getElementById("filterLabel").textContent = state.hideImported ? "Showing New Only" : "Hide Imported";
+    const filterBtn = document.getElementById("filterBtn");
+    const hasFilter = state.hideImported || state.typeFilters.size > 0;
+    filterBtn.classList.toggle("toggled", hasFilter);
+    const parts = [];
+    if (state.typeFilters.size === 1) {
+      const only = [...state.typeFilters][0];
+      parts.push(only === "JPG" ? "JPEG" : only === "MOV" ? "Video" : only);
+    } else if (state.typeFilters.size > 1) {
+      parts.push(`${state.typeFilters.size} types`);
+    }
+    if (state.hideImported) parts.push("New");
+    document.getElementById("filterLabel").textContent = parts.length ? parts.join(" · ") : "Filter";
+    document.getElementById("resetFiltersBtn").disabled = !hasFilter;
+    document.getElementById("hideImportedSwitch").classList.toggle("on", state.hideImported);
+    document.getElementById("hideImportedSwitch").setAttribute("aria-checked", String(state.hideImported));
 
     if (state.view === "grid") {
       let html = `<div class="media-grid">`;
@@ -2211,8 +2451,24 @@
     renderMedia();
   });
 
-  document.getElementById("filterImportedBtn").addEventListener("click", () => {
+  document.getElementById("filterBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById("filterPopover");
+    const wasOpen = pop.classList.contains("visible");
+    closePopovers();
+    if (!wasOpen) pop.classList.add("visible");
+  });
+
+  document.getElementById("hideImportedSwitch").addEventListener("click", () => {
     state.hideImported = !state.hideImported;
+    state.selectedIds.clear();
+    renderMedia();
+  });
+
+  document.getElementById("resetFiltersBtn").addEventListener("click", () => {
+    state.typeFilters.clear();
+    state.hideImported = false;
+    state.selectedIds.clear();
     renderMedia();
   });
 

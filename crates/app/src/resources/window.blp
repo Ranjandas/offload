@@ -113,9 +113,30 @@ Adw.ApplicationWindow window {
             };
 
             [end]
-            Gtk.ToggleButton hide_imported_btn {
-              label: "Hide Imported";
-              tooltip-text: "Hide files already present in the destination folder";
+            Gtk.MenuButton filter_btn {
+              popover: filter_popover;
+              tooltip-text: "Filter by file type or import status";
+
+              child: Gtk.Box {
+                orientation: horizontal;
+                spacing: 6;
+
+                Gtk.Image {
+                  icon-name: "funnel-symbolic";
+                }
+
+                Gtk.Label filter_btn_label {
+                  label: "Filter";
+                }
+
+                Gtk.Image {
+                  icon-name: "pan-down-symbolic";
+                }
+              };
+
+              accessibility {
+                label: "Filter media";
+              }
             }
 
             [end]
@@ -149,6 +170,75 @@ Adw.ApplicationWindow window {
         };
       };
     };
+  };
+}
+
+Gtk.Popover filter_popover {
+  child: Gtk.Box {
+    orientation: vertical;
+    spacing: 8;
+    margin-top: 12;
+    margin-bottom: 10;
+    margin-start: 12;
+    margin-end: 12;
+    width-request: 268;
+
+    Gtk.Label {
+      label: "File Type";
+      xalign: 0;
+      styles ["caption", "dim-label"]
+    }
+
+    Gtk.Box filter_types_box {
+      orientation: vertical;
+      spacing: 2;
+    }
+
+    Gtk.Label {
+      label: "No type checked = All Types. Filtering RAW on a RAW+JPG pair imports only the RAW file (+ sidecars).";
+      xalign: 0;
+      wrap: true;
+      styles ["caption", "dim-label"]
+    }
+
+    Gtk.Separator {}
+
+    Gtk.Box {
+      orientation: horizontal;
+      spacing: 10;
+
+      Gtk.Box {
+        orientation: vertical;
+        hexpand: true;
+        spacing: 2;
+
+        Gtk.Label {
+          label: "Hide already imported";
+          xalign: 0;
+          styles ["heading"]
+        }
+
+        Gtk.Label {
+          label: "Matches destination live";
+          xalign: 0;
+          styles ["caption", "dim-label"]
+        }
+      }
+
+      Gtk.Switch hide_imported_switch {
+        valign: center;
+
+        accessibility {
+          label: "Hide already imported files";
+        }
+      }
+    }
+
+    Gtk.Button reset_filters_btn {
+      label: "Reset Filters";
+      sensitive: false;
+      styles ["flat"]
+    }
   };
 }
 
