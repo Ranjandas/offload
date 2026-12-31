@@ -70,10 +70,53 @@ Adw.ApplicationWindow window {
         child: Adw.ToolbarView {
           [top]
           Adw.HeaderBar content_header {
+            [start]
+            Gtk.Box {
+              orientation: horizontal;
+              spacing: 6;
+
+              Gtk.Box {
+                orientation: horizontal;
+                styles ["linked"]
+
+                Gtk.ToggleButton grid_view_btn {
+                  icon-name: "view-grid-symbolic";
+                  tooltip-text: "Grid View";
+                  active: true;
+
+                  accessibility {
+                    label: "Grid view";
+                  }
+                }
+
+                Gtk.ToggleButton list_view_btn {
+                  icon-name: "view-list-symbolic";
+                  tooltip-text: "List View";
+                  group: grid_view_btn;
+
+                  accessibility {
+                    label: "List view";
+                  }
+                }
+              }
+
+              Gtk.Button select_all_btn {
+                label: "Select All";
+                tooltip-text: "Select All / None (Ctrl+A)";
+                styles ["flat"]
+              }
+            }
+
             title-widget: Adw.WindowTitle header_title {
               title: "Offload";
               subtitle: "No device selected";
             };
+
+            [end]
+            Gtk.ToggleButton hide_imported_btn {
+              label: "Hide Imported";
+              tooltip-text: "Hide files already present in the destination folder";
+            }
 
             [end]
             Gtk.MenuButton main_menu_btn {

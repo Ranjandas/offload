@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::thread;
@@ -8,6 +9,7 @@ use gtk::gio;
 use gtk::glib;
 use offload_core::{Device, DeviceKind, LocalDevice, MediaItem, ScanOptions};
 
+use crate::media_grid::MediaBrowser;
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
 
 pub struct WindowState {
@@ -17,8 +19,15 @@ pub struct WindowState {
     pub status_banner: adw::Banner,
     pub status_hint_label: gtk::Label,
     pub main_stack: gtk::Stack,
-    pub device_placeholder: adw::StatusPage,
+    pub select_all_btn: gtk::Button,
     pub sidebar: Rc<SidebarController>,
+    pub browser: Rc<MediaBrowser>,
+}
+
+fn default_pictures_dir() -> PathBuf {
+    glib::user_special_dir(glib::UserDirectory::Pictures)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures")))
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn build_and_present(app: &adw::Application) {
@@ -43,6 +52,18 @@ pub fn build_and_present(app: &adw::Application) {
     let open_folder_sidebar_btn: gtk::Button = builder
         .object("open_folder_sidebar_btn")
         .expect("open_folder_sidebar_btn missing");
+    let grid_view_btn: gtk::ToggleButton = builder
+        .object("grid_view_btn")
+        .expect("grid_view_btn missing");
+    let list_view_btn: gtk::ToggleButton = builder
+        .object("list_view_btn")
+        .expect("list_view_btn missing");
+    let select_all_btn: gtk::Button = builder
+        .object("select_all_btn")
+        .expect("select_all_btn missing");
+    let hide_imported_btn: gtk::ToggleButton = builder
+        .object("hide_imported_btn")
+        .expect("hide_imported_btn missing");
 
     window.set_application(Some(app));
 
@@ -55,14 +76,10 @@ pub fn build_and_present(app: &adw::Application) {
         .object("empty_open_folder_btn")
         .expect("empty_open_folder_btn missing");
 
-    let device_placeholder = adw::StatusPage::builder()
-        .icon_name("image-x-generic-symbolic")
-        .title("Scanning Device…")
-        .description("Reading file list without decoding RAW sensor data.")
-        .build();
+    let browser = MediaBrowser::new(default_pictures_dir());
 
     main_stack.add_named(&empty_state_page, Some("empty"));
-    main_stack.add_named(&device_placeholder, Some("device"));
+    main_stack.add_named(&browser.root, Some("device"));
     main_stack.set_visible_child_name("empty");
 
     let state_slot: Rc<std::cell::OnceCell<Rc<WindowState>>> = Rc::new(std::cell::OnceCell::new());
@@ -91,10 +108,61 @@ pub fn build_and_present(app: &adw::Application) {
         status_banner,
         status_hint_label,
         main_stack,
-        device_placeholder,
+        select_all_btn: select_all_btn.clone(),
         sidebar,
+        browser,
     });
     let _ = state_slot.set(Rc::clone(&state));
+
+    let state_counts = Rc::clone(&state);
+    state
+        .browser
+        .set_on_selection_changed(move |selected, shown, imported| {
+            let subtitle = if selected > 0 {
+                format!("{selected} selected · {shown} shown")
+            } else if imported > 0 {
+                format!("{shown} items · {imported} already imported")
+            } else {
+                format!("{shown} items")
+            };
+            state_counts.header_title.set_subtitle(&subtitle);
+            state_counts
+                .select_all_btn
+                .set_label(if shown > 0 && selected == shown {
+                    "Select None"
+                } else {
+                    "Select All"
+                });
+        });
+
+    let browser_view = Rc::clone(&state.browser);
+    grid_view_btn.connect_toggled(move |btn| {
+        if btn.is_active() {
+            browser_view.set_view_mode(true);
+        }
+    });
+    let browser_list = Rc::clone(&state.browser);
+    list_view_btn.connect_toggled(move |btn| {
+        if btn.is_active() {
+            browser_list.set_view_mode(false);
+        }
+    });
+
+    let browser_sel = Rc::clone(&state.browser);
+    select_all_btn.connect_clicked(move |_| {
+        browser_sel.select_all_or_none();
+    });
+
+    let browser_filter = Rc::clone(&state.browser);
+    hide_imported_btn.connect_toggled(move |btn| {
+        let hide = btn.is_active();
+        btn.set_label(if hide {
+            "Showing New Only"
+        } else {
+            "Hide Imported"
+        });
+        browser_filter.set_hide_imported(hide);
+    });
 
     wire_actions(&state);
 
@@ -108,6 +176,12 @@ pub fn build_and_present(app: &adw::Application) {
         open_folder_dialog(&state_empty_open);
     });
 
+    let browser_close = Rc::clone(&state.browser);
+    window.connect_close_request(move |_| {
+        browser_close.cancel_pending();
+        glib::Propagation::Proceed
+    });
+
     window.present();
 }
 
@@ -118,6 +192,13 @@ fn wire_actions(state: &Rc<WindowState>) {
         open_folder_dialog(&state_clone);
     });
     state.window.add_action(&open_action);
+
+    let select_all_action = gio::SimpleAction::new("select-all", None);
+    let browser_clone = Rc::clone(&state.browser);
+    select_all_action.connect_activate(move |_, _| {
+        browser_clone.select_all_or_none();
+    });
+    state.window.add_action(&select_all_action);
 
     let about_action = gio::SimpleAction::new("about", None);
     let win_clone = state.window.clone();
@@ -173,10 +254,6 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     state.header_title.set_title(&dev.info.name);
     state.header_title.set_subtitle("Scanning…");
     state.status_hint_label.set_label("Scanning…");
-    state.device_placeholder.set_title("Scanning Device…");
-    state.device_placeholder.set_description(Some(
-        "Reading embedded previews without decoding RAW sensor data.",
-    ));
     state.main_stack.set_visible_child_name("device");
 
     let Some(root_path) = dev.info.root_path.clone() else {
@@ -187,6 +264,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     };
 
     let dev_name = dev.info.name.clone();
+    let dev_name_for_ui = dev_name.clone();
     let dev_kind = dev.info.kind;
     let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
 
@@ -202,17 +280,10 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     let state_clone = Rc::clone(state);
     glib::timeout_add_local(Duration::from_millis(16), move || match rx.try_recv() {
         Ok(Ok(items)) => {
-            let count = items.len();
-            state_clone
-                .header_title
-                .set_subtitle(&format!("{count} items"));
             state_clone.status_hint_label.set_label("Ready");
             state_clone
-                .device_placeholder
-                .set_title(&format!("{count} Media Items Ready"));
-            state_clone.device_placeholder.set_description(Some(
-                "Virtualized Grid/List browser and import bar land in Issues #8 and #9.",
-            ));
+                .browser
+                .set_items(dev_name_for_ui.clone(), items);
             glib::ControlFlow::Break
         }
         Ok(Err(err)) => {
@@ -234,7 +305,9 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
     let name = dev.info.name.clone();
     let toast_overlay = state.toast_overlay.clone();
     let banner = state.status_banner.clone();
+    let browser = Rc::clone(&state.browser);
 
+    browser.cancel_pending();
     mount.unmount_with_operation(
         gio::MountUnmountFlags::NONE,
         gio::MountOperation::NONE,
