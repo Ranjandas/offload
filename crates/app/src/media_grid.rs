@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -16,6 +16,66 @@ use offload_core::{
 use crate::sidebar::format_bytes;
 
 const THUMB_MAX_DIM: i32 = 320;
+/// Cap decoded UI textures so RGBA buffers stay ~34–50 MiB worst-case (320px max dim),
+/// keeping total RSS under the 150 MB target even on 1,000+ photo cards.
+const MAX_TEXTURE_CACHE_ENTRIES: usize = 128;
+
+/// Bounded LRU cache for decoded thumbnail textures (generic for headless unit testing).
+struct TextureLru<V> {
+    capacity: usize,
+    entries: HashMap<String, V>,
+    order: VecDeque<String>,
+}
+
+impl<V: Clone> TextureLru<V> {
+    fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            entries: HashMap::with_capacity(capacity),
+            order: VecDeque::with_capacity(capacity),
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<V> {
+        let value = self.entries.get(key).cloned()?;
+        self.touch(key);
+        Some(value)
+    }
+
+    fn insert(&mut self, key: String, value: V) {
+        if self.capacity == 0 {
+            return;
+        }
+        if self.entries.contains_key(&key) {
+            self.entries.insert(key.clone(), value);
+            self.touch(&key);
+            return;
+        }
+        while self.entries.len() >= self.capacity {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        self.order.push_back(key.clone());
+        self.entries.insert(key, value);
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+    }
+
+    fn touch(&mut self, key: &str) {
+        if let Some(pos) = self.order.iter().position(|k| k == key) {
+            self.order.remove(pos);
+            self.order.push_back(key.to_string());
+        }
+    }
+}
+
+type TextureCache = TextureLru<gdk::Texture>;
 
 /// Lightweight row/tile model stored in the virtualized `gio::ListStore`.
 #[derive(Debug, Clone)]
@@ -90,7 +150,7 @@ pub struct MediaBrowser {
     type_filter: RefCell<FileTypeFilter>,
     failed_ids: RefCell<HashSet<String>>,
     imported_cache: RefCell<HashMap<(String, FileKind), bool>>,
-    texture_cache: Rc<RefCell<HashMap<String, gdk::Texture>>>,
+    texture_cache: Rc<RefCell<TextureCache>>,
     hide_imported: Cell<bool>,
     dest_root: RefCell<PathBuf>,
     template: Cell<SubfolderTemplate>,
@@ -126,8 +186,8 @@ impl MediaBrowser {
 
         let (thumb_tx, thumb_rx) = mpsc::channel::<ThumbResult>();
         let active_pictures: Rc<RefCell<Vec<ActivePicture>>> = Rc::new(RefCell::new(Vec::new()));
-        let texture_cache: Rc<RefCell<HashMap<String, gdk::Texture>>> =
-            Rc::new(RefCell::new(HashMap::new()));
+        let texture_cache: Rc<RefCell<TextureCache>> =
+            Rc::new(RefCell::new(TextureLru::new(MAX_TEXTURE_CACHE_ENTRIES)));
 
         let browser = Rc::new(Self {
             root: gtk::Stack::builder()
@@ -506,8 +566,8 @@ impl MediaBrowser {
 
         // Instant hit: reuse already-decoded GdkTexture for this device session so
         // scrolling back up and toggling filters never re-decodes JPEGs on the UI thread.
-        if let Some(tex) = self.texture_cache.borrow().get(&item_id) {
-            picture.set_paintable(Some(tex));
+        if let Some(tex) = self.texture_cache.borrow_mut().get(&item_id) {
+            picture.set_paintable(Some(&tex));
             return;
         }
 
@@ -950,4 +1010,50 @@ fn decode_scaled_texture(bytes: &[u8], orientation: Option<u16>) -> Option<gdk::
     }?;
 
     Some(gdk::Texture::for_pixbuf(&rotated))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TextureLru;
+
+    #[test]
+    fn evicts_least_recently_used_entry() {
+        let mut cache = TextureLru::new(2);
+        cache.insert("a".to_string(), 1);
+        cache.insert("b".to_string(), 2);
+        // Promote "a" so "b" becomes least recently used.
+        assert_eq!(cache.get("a"), Some(1));
+        cache.insert("c".to_string(), 3);
+
+        assert_eq!(cache.get("b"), None);
+        assert_eq!(cache.get("a"), Some(1));
+        assert_eq!(cache.get("c"), Some(3));
+    }
+
+    #[test]
+    fn updates_existing_key_without_evicting() {
+        let mut cache = TextureLru::new(2);
+        cache.insert("a".to_string(), 1);
+        cache.insert("b".to_string(), 2);
+        cache.insert("a".to_string(), 10);
+
+        assert_eq!(cache.get("a"), Some(10));
+        assert_eq!(cache.get("b"), Some(2));
+        cache.insert("c".to_string(), 3);
+        assert_eq!(cache.get("a"), None);
+        assert_eq!(cache.get("b"), Some(2));
+        assert_eq!(cache.get("c"), Some(3));
+    }
+
+    #[test]
+    fn clear_empties_entries_and_order() {
+        let mut cache = TextureLru::new(2);
+        cache.insert("a".to_string(), 1);
+        cache.clear();
+        assert_eq!(cache.get("a"), None);
+        cache.insert("b".to_string(), 2);
+        cache.insert("c".to_string(), 3);
+        assert_eq!(cache.get("b"), Some(2));
+        assert_eq!(cache.get("c"), Some(3));
+    }
 }
