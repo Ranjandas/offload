@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="{{ language }}" data-theme="light" dir="{{ text_direction }}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }}</title>
+  {{#if is_print}}
+  <meta name="robots" content="noindex" />
+  {{/if}}
+  {{#if base_url}}
+  <base href="{{ base_url }}" />
+  {{/if}}
+  <meta name="description" content="{{ description }}" />
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ path_to_root }}../assets/favicon-32.png" />
+  <link rel="icon" href="{{ path_to_root }}../assets/favicon.ico" />
+  <link rel="apple-touch-icon" href="{{ path_to_root }}../assets/apple-touch-icon.png" />
+
+  <!-- Highlight.js -->
+  <link rel="stylesheet" href="{{ resource "tomorrow-night.css" }}" />
+
+  <!-- Shared Offload landing design tokens + Docs layout -->
+  <link rel="stylesheet" href="{{ path_to_root }}../styles.css" />
+  {{#each additional_css}}
+  <link rel="stylesheet" href="{{ resource this }}" />
+  {{/each}}
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("offload-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+    const path_to_root = "{{ path_to_root }}";
+    const default_light_theme = "light";
+    const default_dark_theme = "dark";
+    {{#if search_js}}
+    window.path_to_searchindex_js = "{{ resource "searchindex.js" }}";
+    {{/if}}
+  </script>
+  <script src="{{ resource "toc.js" }}"></script>
+</head>
+<body class="docs-body">
+  <!-- Identical translucent glass navbar as the landing site -->
+  <header class="site-header">
+    <div class="docs-header-inner">
+      <div class="docs-header-left">
+        <button
+          class="icon-btn docs-menu-btn"
+          id="docs-sidebar-toggle"
+          type="button"
+          aria-label="Toggle navigation sidebar"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+
+        <a class="brand" href="{{ path_to_root }}../" aria-label="Offload home">
+          <img src="{{ path_to_root }}../assets/offload-icon-512.png" alt="Offload icon" width="28" height="28" class="brand-icon" />
+          <span class="brand-name">Offload</span>
+          <span class="brand-badge">Docs</span>
+        </a>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="{{ path_to_root }}../#features">Features</a>
+        <a href="{{ path_to_root }}../#safety">Safety</a>
+        <a href="{{ path_to_root }}../#install">Install</a>
+        <a href="{{ path_to_root }}index.html" class="nav-active">Docs</a>
+      </nav>
+
+      <div class="header-actions">
+        {{#if search_enabled}}
+        <button class="docs-search-trigger" id="docs-search-open" type="button" aria-label="Search documentation">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span class="docs-search-label">Search docs…</span>
+          <kbd>/</kbd>
+        </button>
+        {{/if}}
+
+        <button
+          class="icon-btn"
+          id="docs-theme-toggle"
+          type="button"
+          aria-label="Toggle color theme"
+          title="Toggle light / dark theme"
+        >
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <a
+          class="btn btn-subtle btn-sm header-gh"
+          href="https://github.com/Ranjandas/offload"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+        <a class="btn btn-primary btn-sm docs-install-btn" href="{{ path_to_root }}../#install">Install</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Search modal (powered by mdBook's elasticlunr index) -->
+  {{#if search_enabled}}
+  <div class="docs-search-modal" id="docs-search-modal" hidden role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="docs-search-backdrop" id="docs-search-backdrop"></div>
+    <div class="docs-search-panel">
+      <div class="docs-search-input-row">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          id="docs-search-input"
+          placeholder="Search the Offload User Guide…"
+          autocomplete="off"
+          aria-label="Search query"
+        />
+        <button class="docs-search-esc" id="docs-search-close" type="button">Esc</button>
+      </div>
+      <div class="docs-search-results-wrap" id="docs-search-results">
+        <p class="docs-search-empty">Type to search across all guides and reference pages.</p>
+      </div>
+    </div>
+  </div>
+  {{/if}}
+
+  <!-- Mobile sidebar scrim -->
+  <div class="docs-sidebar-scrim" id="docs-sidebar-scrim"></div>
+
+  <!-- Main layout shell -->
+  <div class="docs-shell">
+    <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation navigation">
+      <div class="docs-sidebar-inner">
+        <a class="docs-back-home" href="{{ path_to_root }}../">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          Back to Offload
+        </a>
+        <div id="mdbook-sidebar-mount">
+          <mdbook-sidebar-scrollbox class="docs-toc-scrollbox"></mdbook-sidebar-scrollbox>
+        </div>
+        <noscript>
+          <iframe class="sidebar-iframe-outer" src="{{ path_to_root }}toc.html"></iframe>
+        </noscript>
+      </div>
+    </aside>
+
+    <div class="docs-main-column">
+      <main id="mdbook-content" class="docs-article">
+        <div class="docs-article-content">
+          {{{ content }}}
+        </div>
+
+        {{#if git_repository_edit_url}}
+        <div class="docs-edit-row">
+          <a href="{{ git_repository_edit_url }}" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+            </svg>
+            Edit this page on GitHub
+          </a>
+        </div>
+        {{/if}}
+
+        <nav class="docs-pager" aria-label="Page navigation">
+          {{#if previous}}
+          <a class="docs-pager-card docs-pager-prev" rel="prev" href="{{ path_to_root }}{{ previous.link }}">
+            <span class="docs-pager-label">← Previous</span>
+            <strong class="docs-pager-title">{{ previous.title }}</strong>
+          </a>
+          {{else}}
+          <span></span>
+          {{/if}}
+
+          {{#if next}}
+          <a class="docs-pager-card docs-pager-next" rel="next prefetch" href="{{ path_to_root }}{{ next.link }}">
+            <span class="docs-pager-label">Next →</span>
+            <strong class="docs-pager-title">{{ next.title }}</strong>
+          </a>
+          {{/if}}
+        </nav>
+      </main>
+
+      <footer class="site-footer docs-footer">
+        <div class="docs-footer-inner">
+          <div class="footer-brand">
+            <img src="{{ path_to_root }}../assets/offload-icon-512.png" alt="Offload icon" width="20" height="20" />
+            <span><strong>Offload</strong> · GPL-3.0-or-later</span>
+          </div>
+          <div class="footer-links">
+            <a href="{{ path_to_root }}../">Home</a>
+            <a href="{{ path_to_root }}index.html">User Guide</a>
+            <a href="{{ path_to_root }}contributing.html">Contributing</a>
+            <a href="https://github.com/Ranjandas/offload" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="{{ resource "highlight.js" }}"></script>
+  {{#if search_js}}
+  <script src="{{ resource "elasticlunr.min.js" }}"></script>
+  <script src="{{ resource "mark.min.js" }}"></script>
+  {{/if}}
+
+  <script>
+    (function () {
+      // Theme toggle (shared with landing site via localStorage "offload-theme")
+      var themeBtn = document.getElementById("docs-theme-toggle");
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function () {
+          var current = document.documentElement.getAttribute("data-theme") || "light";
+          var next = current === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try { localStorage.setItem("offload-theme", next); } catch (e) {}
+        });
+      }
+
+      // Mobile sidebar toggle
+      var sidebarToggle = document.getElementById("docs-sidebar-toggle");
+      var scrim = document.getElementById("docs-sidebar-scrim");
+      function closeSidebar() {
+        document.body.classList.remove("docs-sidebar-open");
+        if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", "false");
+      }
+      if (sidebarToggle) {
+        sidebarToggle.addEventListener("click", function () {
+          var open = document.body.classList.toggle("docs-sidebar-open");
+          sidebarToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+      }
+      if (scrim) {
+        scrim.addEventListener("click", closeSidebar);
+      }
+
+      // Highlight active TOC item cleanly (mdBook toc.js renders asynchronously/synchronously into mdbook-sidebar-scrollbox)
+      function markActiveLink() {
+        var links = document.querySelectorAll(".docs-toc-scrollbox a");
+        var loc = window.location.pathname.replace(/\/$/, "/index.html");
+        links.forEach(function (a) {
+          var href = new URL(a.href, window.location.href).pathname.replace(/\/$/, "/index.html");
+          a.classList.toggle("active", href === loc);
+        });
+      }
+      markActiveLink();
+      setTimeout(markActiveLink, 50);
+
+      // Clean copy buttons on all code blocks
+      document.querySelectorAll(".docs-article pre").forEach(function (pre) {
+        var code = pre.querySelector("code");
+        if (!code || pre.parentElement.classList.contains("docs-code-wrap")) return;
+        var wrap = document.createElement("div");
+        wrap.className = "docs-code-wrap";
+        pre.parentNode.insertBefore(wrap, pre);
+        wrap.appendChild(pre);
+
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "copy-btn";
+        btn.textContent = "Copy";
+        btn.addEventListener("click", function () {
+          if (!navigator.clipboard) return;
+          navigator.clipboard.writeText(code.innerText).then(function () {
+            btn.textContent = "Copied!";
+            setTimeout(function () { btn.textContent = "Copy"; }, 1600);
+          });
+        });
+        wrap.appendChild(btn);
+      });
+
+      // Wrap tables in rounded card scroll container
+      document.querySelectorAll(".docs-article table").forEach(function (table) {
+        if (table.parentElement.classList.contains("docs-table-wrap")) return;
+        var wrap = document.createElement("div");
+        wrap.className = "docs-table-wrap";
+        table.parentNode.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      });
+
+      // Syntax highlighting
+      if (window.hljs) {
+        document.querySelectorAll(".docs-article pre code").forEach(function (block) {
+          if (!block.classList.contains("hljs")) {
+            window.hljs.highlightElement(block);
+          }
+        });
+      }
+
+      // Keyboard-accessible search modal using mdBook's elasticlunr index
+      var searchOpen = document.getElementById("docs-search-open");
+      var searchModal = document.getElementById("docs-search-modal");
+      var searchBackdrop = document.getElementById("docs-search-backdrop");
+      var searchClose = document.getElementById("docs-search-close");
+      var searchInput = document.getElementById("docs-search-input");
+      var searchResults = document.getElementById("docs-search-results");
+      var searchIndex = null;
+      var searchDocs = null;
+      var loadingIndex = false;
+
+      function ensureSearchIndex(cb) {
+        if (searchIndex) { cb(); return; }
+        if (loadingIndex) return;
+        loadingIndex = true;
+        var script = document.createElement("script");
+        script.src = window.path_to_searchindex_js;
+        script.onload = function () {
+          try {
+            var data = window.search;
+            if (data && data.index) {
+              searchIndex = elasticlunr.Index.load(data.index);
+              searchDocs = data.doc_urls || [];
+              searchIndex.documentStore = data.index.documentStore;
+            }
+          } catch (e) {}
+          loadingIndex = false;
+          cb();
+        };
+        document.head.appendChild(script);
+      }
+
+      function renderSearch() {
+        if (!searchInput || !searchResults) return;
+        var q = searchInput.value.trim();
+        if (!q) {
+          searchResults.innerHTML = '<p class="docs-search-empty">Type to search across all guides and reference pages.</p>';
+          return;
+        }
+        if (!searchIndex) {
+          searchResults.innerHTML = '<p class="docs-search-empty">Loading search index…</p>';
+          return;
+        }
+        var hits = [];
+        try {
+          hits = searchIndex.search(q, { bool: "OR", expand: true });
+        } catch (e) {}
+        if (!hits.length) {
+          searchResults.innerHTML = '<p class="docs-search-empty">No matching pages found for “' + q.replace(/</g, "&lt;") + '”.</p>';
+          return;
+        }
+        var html = '<ul class="docs-search-list">';
+        hits.slice(0, 10).forEach(function (hit) {
+          var doc = searchIndex.documentStore.docs[hit.ref];
+          if (!doc) return;
+          var href = path_to_root + (hit.ref.split("#")[0] || "index.html");
+          if (hit.ref.indexOf("#") !== -1) href = path_to_root + hit.ref;
+          var title = (doc.title || hit.ref).replace(/</g, "&lt;");
+          var body = (doc.body || "").slice(0, 130).replace(/</g, "&lt;");
+          html += '<li><a href="' + href + '"><strong>' + title + '</strong><span>' + body + '…</span></a></li>';
+        });
+        html += '</ul>';
+        searchResults.innerHTML = html;
+      }
+
+      function openSearch() {
+        if (!searchModal) return;
+        searchModal.removeAttribute("hidden");
+        setTimeout(function () { if (searchInput) searchInput.focus(); }, 20);
+        ensureSearchIndex(renderSearch);
+      }
+
+      function closeSearch() {
+        if (!searchModal) return;
+        searchModal.setAttribute("hidden", "");
+      }
+
+      if (searchOpen) searchOpen.addEventListener("click", openSearch);
+      if (searchBackdrop) searchBackdrop.addEventListener("click", closeSearch);
+      if (searchClose) searchClose.addEventListener("click", closeSearch);
+      if (searchInput) searchInput.addEventListener("input", function () { ensureSearchIndex(renderSearch); });
+
+      document.addEventListener("keydown", function (e) {
+        var tag = (e.target && e.target.tagName) || "";
+        var inInput = tag === "INPUT" || tag === "TEXTAREA";
+        if (e.key === "Escape") {
+          closeSearch();
+          closeSidebar();
+        } else if (!inInput && (e.key === "/" || (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)))) {
+          e.preventDefault();
+          openSearch();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offload — Fast, safe photo &amp; video imports for Linux</title>
+  <meta
+    name="description"
+    content="A minimalist, GNOME HIG–compliant photo and video import utility for Linux. Embedded JPEG previews, zero database, atomic BLAKE3-verified imports."
+  />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Offload — Fast, safe photo &amp; video imports for Linux" />
+  <meta
+    property="og:description"
+    content="Inspired by macOS Image Capture and built with Rust, GTK4, and Libadwaita. Browse SD cards and USB cameras fast with zero RAW decoding bloat."
+  />
+  <meta property="og:image" content="./assets/og-image-1200x630.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png" />
+  <link rel="icon" href="./assets/favicon.ico" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("offload-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Offload home">
+        <img src="./assets/offload-icon-512.png" alt="Offload icon" width="28" height="28" class="brand-icon" />
+        <span class="brand-name">Offload</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#safety">Safety</a>
+        <a href="#install">Install</a>
+        <a href="./docs/">Docs</a>
+      </nav>
+
+      <div class="header-actions">
+        <button
+          class="icon-btn"
+          id="theme-toggle"
+          type="button"
+          aria-label="Toggle color theme"
+          title="Toggle light / dark theme"
+        >
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <a
+          class="btn btn-subtle btn-sm header-gh"
+          href="https://github.com/Ranjandas/offload"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+        <a class="btn btn-primary btn-sm" href="#install">Install</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <div class="pill">
+            <span class="pill-dot" aria-hidden="true"></span>
+            Rust · GTK4 · Libadwaita · GPL-3.0
+          </div>
+          <h1>Import photos fast.<br />Leave the bloat behind.</h1>
+          <p class="hero-lead">
+            A minimalist, GNOME-native photo and video importer inspired by macOS Image Capture.
+            Plug in an SD card or USB camera, preview shots instantly from embedded JPEGs, and
+            offload with atomic <code>BLAKE3</code> verification — no photo database required.
+          </p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="#install">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Install Offload
+            </a>
+            <a class="btn btn-subtle btn-lg" href="./docs/">
+              Read the User Guide
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </a>
+          </div>
+        </div>
+
+        <figure class="hero-shot">
+          <div class="shot-frame">
+            <img
+              src="./screenshots/offload-grid-light.png"
+              alt="Offload running on GNOME Adwaita Light showing a grid of photos loaded from a camera SD card with RAW+JPEG badges, selection state, and the bottom import bar"
+              width="1180"
+              height="740"
+              loading="eager"
+            />
+          </div>
+          <figcaption class="shot-caption">
+            Native GNOME Adwaita Light interface — zero window chrome clutter, built for speed and clarity.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Metrics strip -->
+    <section class="metrics" aria-label="Key design metrics">
+      <div class="container metrics-grid">
+        <div class="metric">
+          <span class="metric-value">&lt; 150 MB</span>
+          <span class="metric-label">Memory footprint on 1,000+ RAW+JPEG cards</span>
+        </div>
+        <div class="metric">
+          <span class="metric-value">0</span>
+          <span class="metric-label">Databases — stateless duplicate detection</span>
+        </div>
+        <div class="metric">
+          <span class="metric-value">BLAKE3</span>
+          <span class="metric-label">Verified writes before optional delete</span>
+        </div>
+        <div class="metric">
+          <span class="metric-value">RAW + JPG</span>
+          <span class="metric-label">Paired automatically with sidecars</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature Showcase -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Designed for photographers</span>
+          <h2>One job, done exceptionally well.</h2>
+          <p>
+            Most Linux photo tools pull you into a catalog, spike RAM decoding RAW sensor data,
+            and slow down a simple card dump. Offload stays laser-focused on getting your shots
+            onto disk cleanly.
+          </p>
+        </div>
+
+        <!-- Feature Row 1 -->
+        <div class="showcase-row">
+          <div class="showcase-copy">
+            <div class="feature-icon-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+              </svg>
+            </div>
+            <h3>Instant browsing without RAW demosaicing</h3>
+            <p>
+              Instead of running heavy parallel RAW decoding just to render thumbnails, Offload
+              seeks straight to the embedded JPEG preview inside <code>.RAF</code>,
+              <code>.NEF</code>, and TIFF-based RAW files.
+            </p>
+            <ul class="check-list">
+              <li>Direct offset reads for Fujifilm <code>FUJIFILMCCD-RAW</code> headers</li>
+              <li>Cycle-guarded TIFF IFD walker for <code>.NEF</code>, <code>.ARW</code>, <code>.CR2</code>, <code>.DNG</code>, and more</li>
+              <li>Bounded LRU memory &amp; disk thumbnail cache</li>
+              <li>Lazy sequential fetching for USB-connected cameras</li>
+            </ul>
+          </div>
+          <div class="showcase-media">
+            <div class="shot-frame shot-frame-sm">
+              <img
+                src="./screenshots/offload-list-light.png"
+                alt="Offload list view showing filenames, formats, sizes, and import status in GNOME Adwaita Light"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Feature Row 2 -->
+        <div class="showcase-row showcase-row-reverse">
+          <div class="showcase-copy">
+            <div class="feature-icon-badge badge-gold" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+            </div>
+            <h3>Per-camera presets &amp; smart defaults</h3>
+            <p>
+              Keep every camera body organized automatically. Match USB model names or SD card
+              volume labels to route imports straight to the right folder and date template.
+            </p>
+            <ul class="check-list">
+              <li>GSettings-backed presets for Nikon Zf, Fujifilm X-T4, or any camera</li>
+              <li>Subfolder templates like <code>YYYY/MM/DD</code> or <code>Camera/YYYY-MM</code></li>
+              <li>Quick Presets menu right in the import bar</li>
+              <li>Dynamic file-type filtering and live <strong>Hide already imported</strong> toggle</li>
+            </ul>
+          </div>
+          <div class="showcase-media">
+            <div class="shot-frame shot-frame-sm">
+              <img
+                src="./screenshots/offload-preferences-light.png"
+                alt="Offload Preferences dialog in GNOME Adwaita Light showing Import Defaults, Per-Camera Presets, and Thumbnail Cache settings"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety pipeline -->
+    <section class="section section-tinted" id="safety">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Safety first</span>
+          <h2>Atomic imports you can trust with every shoot.</h2>
+          <p>
+            Never leave a half-written file behind or accidentally delete an unverified photo.
+            Every import follows a strict, crash-safe pipeline.
+          </p>
+        </div>
+
+        <ol class="pipeline" aria-label="Atomic import pipeline steps">
+          <li class="pipeline-step">
+            <span class="step-num">01</span>
+            <h4>Stream to <code>.part</code></h4>
+            <p>Bytes flow into a hidden temporary file in the destination while computing the <code>BLAKE3</code> hash in-flight.</p>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-num">02</span>
+            <h4><code>sync_data()</code></h4>
+            <p>Flushes written bytes to persistent storage before touching the final filename.</p>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-num">03</span>
+            <h4>Preserve <code>mtime</code></h4>
+            <p>Carries over original capture timestamps so files stay chronologically sorted everywhere.</p>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-num">04</span>
+            <h4>Atomic rename</h4>
+            <p>Renames the verified <code>.part</code> file into place. Collisions with differing content auto-rename safely.</p>
+          </li>
+        </ol>
+
+        <div class="safety-callout">
+          <div class="callout-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+          </div>
+          <div>
+            <h4>Delete-after-import is strictly opt-in every time</h4>
+            <p>
+              The toggle resets to <strong>OFF</strong> on every launch and device switch, prompts
+              for explicit confirmation, and only unlinks originals after verifying the destination
+              file exists, matches byte size, and matches the full <code>BLAKE3</code> digest.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento Grid -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Built right</span>
+          <h2>Thoughtful details everywhere.</h2>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card">
+            <h3>Stateless duplicate detection</h3>
+            <p>
+              No library database to corrupt or drift out of sync. Offload checks your destination
+              folder live and confirms collisions with <code>BLAKE3</code> during import.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Sidecars carried automatically</h3>
+            <p>
+              Pairs matching <code>RAW+JPEG</code> shots into a single tile and brings along
+              <code>.XMP</code>, <code>.WAV</code>, and <code>.THM</code> sidecar files together.
+            </p>
+          </article>
+          <article class="card">
+            <h3>SD cards &amp; USB cameras</h3>
+            <p>
+              Auto-detects removable drives via GIO and connects to USB cameras through a
+              <code>gphoto2</code> backend. Verified on Nikon Zf and Fujifilm X-T4.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Keyboard-first workflow</h3>
+            <p>
+              Open folders with <kbd>Ctrl</kbd>+<kbd>O</kbd>, toggle selection with
+              <kbd>Ctrl</kbd>+<kbd>A</kbd>, import with <kbd>Ctrl</kbd>+<kbd>I</kbd>, and open
+              Preferences with <kbd>Ctrl</kbd>+<kbd>,</kbd>.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Pure GNOME HIG</h3>
+            <p>
+              Crafted with GTK4, Libadwaita, and Blueprint templates so it adapts naturally to
+              system light and dark styles, accessibility, and screen sizes.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Clean Rust architecture</h3>
+            <p>
+              Core logic lives in <code>offload-core</code> with zero GTK/GLib dependencies,
+              making preview parsers and import safety straightforward to unit test.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Install -->
+    <section class="section section-tinted" id="install">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Get started</span>
+          <h2>Install Offload</h2>
+          <p>
+            Choose your preferred package format, or build directly from source with Meson and
+            Cargo.
+          </p>
+        </div>
+
+        <div class="install-box">
+          <div class="tab-bar" role="tablist" aria-label="Installation methods">
+            <button class="tab active" role="tab" aria-selected="true" aria-controls="panel-flatpak" id="tab-flatpak" type="button">Flatpak</button>
+            <button class="tab" role="tab" aria-selected="false" aria-controls="panel-copr" id="tab-copr" type="button">Fedora Copr</button>
+            <button class="tab" role="tab" aria-selected="false" aria-controls="panel-source" id="tab-source" type="button">Arch / Source</button>
+          </div>
+
+          <div class="tab-panel active" role="tabpanel" id="panel-flatpak" aria-labelledby="tab-flatpak">
+            <div class="code-card">
+              <pre><code>flatpak install flathub io.github.ranjandas.Offload
+flatpak run io.github.ranjandas.Offload</code></pre>
+              <button class="copy-btn" type="button" data-copy="flatpak install flathub io.github.ranjandas.Offload&#10;flatpak run io.github.ranjandas.Offload">Copy</button>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-copr" aria-labelledby="tab-copr" hidden>
+            <div class="code-card">
+              <pre><code>sudo dnf copr enable ranjandas/offload
+sudo dnf install offload</code></pre>
+              <button class="copy-btn" type="button" data-copy="sudo dnf copr enable ranjandas/offload&#10;sudo dnf install offload">Copy</button>
+            </div>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-source" aria-labelledby="tab-source" hidden>
+            <div class="code-card">
+              <pre><code>sudo pacman -S gtk4 libadwaita libgphoto2 gphoto2 appstream desktop-file-utils python-gobject
+mise install && mise run setup-py-tools
+meson setup _build && meson compile -C _build</code></pre>
+              <button class="copy-btn" type="button" data-copy="sudo pacman -S gtk4 libadwaita libgphoto2 gphoto2 appstream desktop-file-utils python-gobject&#10;mise install && mise run setup-py-tools&#10;meson setup _build && meson compile -C _build">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- User Guide split -->
+    <section class="section">
+      <div class="container">
+        <div class="docs-banner">
+          <div class="docs-banner-copy">
+            <span class="eyebrow">Documentation</span>
+            <h2>Explore the User Guide</h2>
+            <p>
+              Step-by-step setup guides, camera compatibility notes, architecture internals, and
+              troubleshooting tips live in the dedicated docs section.
+            </p>
+            <a class="btn btn-primary" href="./docs/">
+              Open User Guide
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </a>
+          </div>
+          <div class="docs-links-grid">
+            <a class="doc-link-card" href="./docs/installation.html">
+              <strong>Installation</strong>
+              <span>Flatpak, Fedora Copr, and building from source</span>
+            </a>
+            <a class="doc-link-card" href="./docs/cameras.html">
+              <strong>Cameras &amp; SD Cards</strong>
+              <span>Nikon Zf, Fujifilm X-T4, gphoto2, and presets</span>
+            </a>
+            <a class="doc-link-card" href="./docs/how-it-works.html">
+              <strong>How It Works</strong>
+              <span>Embedded previews, atomic writes, duplicate checks</span>
+            </a>
+            <a class="doc-link-card" href="./docs/troubleshooting.html">
+              <strong>Troubleshooting</strong>
+              <span>GVFS camera locks, debug logs, thumbnail cache</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/offload-icon-512.png" alt="Offload icon" width="22" height="22" />
+        <span><strong>Offload</strong> · GPL-3.0-or-later</span>
+      </div>
+      <div class="footer-links">
+        <a href="./docs/">User Guide</a>
+        <a href="./docs/contributing.html">Contributing</a>
+        <a href="https://github.com/Ranjandas/offload" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Ranjandas/offload/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./script.js"></script>
+</body>
+</html>
