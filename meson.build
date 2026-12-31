@@ -42,7 +42,7 @@ cargo_build = custom_target(
     'CARGO_HOME="${CARGO_HOME:-$1}"; export CARGO_HOME; ' +
     'shift; ' +
     'OUT="$1"; BIN="$2"; shift 2; ' +
-    '"$@" && cp "$BIN" "$OUT"',
+    '"$@" && install -m755 "$BIN" "$OUT"',
     '--',
     meson.project_build_root() / 'cargo-home',
     '@OUTPUT@',

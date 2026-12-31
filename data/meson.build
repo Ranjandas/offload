@@ -50,3 +50,10 @@ install_data(
   'icons/hicolor/symbolic/apps/io.github.ranjandas.Offload-symbolic.svg',
   install_dir: datadir / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )
+
+foreach sz : ['16', '24', '32', '48', '64', '128', '256', '512']
+  install_data(
+    'icons/hicolor' / (sz + 'x' + sz) / 'apps/io.github.ranjandas.Offload.png',
+    install_dir: datadir / 'icons' / 'hicolor' / (sz + 'x' + sz) / 'apps',
+  )
+endforeach
