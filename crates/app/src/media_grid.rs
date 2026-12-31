@@ -9,7 +9,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use offload_core::{
     CacheKey, CancelToken, CategorySummary, ExtractionPool, FileCategory, FileKind, FileTypeFilter,
-    GphotoCamera, MediaItem, Preview, SubfolderTemplate, ThumbnailCache, available_categories,
+    LibgphotoCamera, MediaItem, Preview, SubfolderTemplate, ThumbnailCache, available_categories,
     extract_preview, is_already_imported, narrow_item, resolve_destination_dir,
 };
 
@@ -93,7 +93,7 @@ pub struct MediaBrowser {
     dest_root: RefCell<PathBuf>,
     template: Cell<SubfolderTemplate>,
     device_name: RefCell<String>,
-    active_camera: RefCell<Option<Arc<GphotoCamera>>>,
+    active_camera: RefCell<Option<Arc<LibgphotoCamera>>>,
     pool: Arc<ExtractionPool>,
     camera_pool: Arc<ExtractionPool>,
     cache: Arc<ThumbnailCache>,
@@ -293,7 +293,7 @@ impl MediaBrowser {
         &self,
         device_name: String,
         items: Vec<MediaItem>,
-        camera: Option<Arc<GphotoCamera>>,
+        camera: Option<Arc<LibgphotoCamera>>,
     ) {
         // Immediately cancel any in-flight thumbnail extraction from previous device.
         self.cancel_token.borrow().cancel();

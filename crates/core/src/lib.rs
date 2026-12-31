@@ -5,6 +5,7 @@
 
 pub mod cache;
 pub mod camera_gphoto;
+pub mod camera_libgphoto;
 pub mod device;
 pub mod error;
 pub mod filter;
@@ -22,6 +23,7 @@ pub use camera_gphoto::{
     CommandOutput, CommandRunner, DetectedCamera, GphotoCamera, SystemCommandRunner,
     detect_cameras, is_camera_busy_error, parse_auto_detect, parse_list_files,
 };
+pub use camera_libgphoto::{LibgphotoCamera, detect_cameras_native};
 pub use device::{
     Device, DeviceInfo, DeviceKind, FileKind, LocalDevice, MediaFile, MediaItem, ScanOptions,
     group_media_files,

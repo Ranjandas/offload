@@ -20,6 +20,7 @@ jobs:
             libgtk-4-dev \
             libadwaita-1-dev \
             libglib2.0-dev \
+            libgphoto2-dev \
             blueprint-compiler \
             meson \
             ninja-build \

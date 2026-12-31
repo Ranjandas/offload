@@ -14,6 +14,7 @@ BuildRequires:  ninja-build
 BuildRequires:  blueprint-compiler
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
+BuildRequires:  libgphoto2-devel
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
