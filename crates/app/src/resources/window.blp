@@ -20,8 +20,20 @@ Adw.ApplicationWindow window {
           Adw.HeaderBar {
             show-end-title-buttons: false;
 
-            title-widget: Adw.WindowTitle {
-              title: "Offload";
+            title-widget: Gtk.Box {
+              orientation: horizontal;
+              spacing: 8;
+              valign: center;
+
+              Gtk.Image {
+                icon-name: "io.github.ranjandas.Offload";
+                pixel-size: 22;
+              }
+
+              Gtk.Label {
+                label: "Offload";
+                styles ["title"]
+              }
             };
 
             [end]

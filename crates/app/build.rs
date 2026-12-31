@@ -46,6 +46,26 @@ fn main() {
     println!("cargo:rerun-if-changed={}", funnel_in.display());
     fs::copy(&funnel_in, &funnel_out).expect("failed to copy funnel-symbolic.svg to OUT_DIR");
 
+    let app_icon_128_dir = out_dir.join("icons/hicolor/128x128/apps");
+    let app_icon_512_dir = out_dir.join("icons/hicolor/512x512/apps");
+    fs::create_dir_all(&app_icon_128_dir).expect("failed to create 128px app icon dir");
+    fs::create_dir_all(&app_icon_512_dir).expect("failed to create 512px app icon dir");
+
+    let logo_128_in = resources_dir.join("icons/offload-logo.png");
+    let logo_512_in = resources_dir.join("icons/io.github.ranjandas.Offload.png");
+    println!("cargo:rerun-if-changed={}", logo_128_in.display());
+    println!("cargo:rerun-if-changed={}", logo_512_in.display());
+    fs::copy(
+        &logo_128_in,
+        app_icon_128_dir.join("io.github.ranjandas.Offload.png"),
+    )
+    .expect("failed to copy 128px app icon");
+    fs::copy(
+        &logo_512_in,
+        app_icon_512_dir.join("io.github.ranjandas.Offload.png"),
+    )
+    .expect("failed to copy 512px app icon");
+
     let gresource_xml = resources_dir.join("offload.gresource.xml");
     let gresource_out = out_dir.join("offload.gresource");
     println!("cargo:rerun-if-changed={}", gresource_xml.display());
