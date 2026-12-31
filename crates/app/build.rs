@@ -39,6 +39,13 @@ fn main() {
     println!("cargo:rerun-if-changed={}", css_in.display());
     fs::copy(&css_in, &css_out).expect("failed to copy style.css to OUT_DIR");
 
+    let icon_out_dir = out_dir.join("icons/scalable/actions");
+    fs::create_dir_all(&icon_out_dir).expect("failed to create icon output directory");
+    let funnel_in = resources_dir.join("icons/funnel-symbolic.svg");
+    let funnel_out = icon_out_dir.join("funnel-symbolic.svg");
+    println!("cargo:rerun-if-changed={}", funnel_in.display());
+    fs::copy(&funnel_in, &funnel_out).expect("failed to copy funnel-symbolic.svg to OUT_DIR");
+
     let gresource_xml = resources_dir.join("offload.gresource.xml");
     let gresource_out = out_dir.join("offload.gresource");
     println!("cargo:rerun-if-changed={}", gresource_xml.display());

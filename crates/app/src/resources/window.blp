@@ -113,6 +113,17 @@ Adw.ApplicationWindow window {
             };
 
             [end]
+            Gtk.MenuButton main_menu_btn {
+              icon-name: "open-menu-symbolic";
+              tooltip-text: "Main Menu";
+              menu-model: primary_menu;
+
+              accessibility {
+                label: "Main menu";
+              }
+            }
+
+            [end]
             Gtk.MenuButton filter_btn {
               popover: filter_popover;
               tooltip-text: "Filter by file type or import status";
@@ -136,17 +147,6 @@ Adw.ApplicationWindow window {
 
               accessibility {
                 label: "Filter media";
-              }
-            }
-
-            [end]
-            Gtk.MenuButton main_menu_btn {
-              icon-name: "open-menu-symbolic";
-              tooltip-text: "Main Menu";
-              menu-model: primary_menu;
-
-              accessibility {
-                label: "Main menu";
               }
             }
           }

@@ -42,5 +42,7 @@ fn load_css() {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+        let icon_theme = gtk::IconTheme::for_display(&display);
+        icon_theme.add_resource_path("/io/github/ranjandas/Offload/icons");
     }
 }
