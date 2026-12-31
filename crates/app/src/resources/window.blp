@@ -3,21 +3,127 @@ using Adw 1;
 
 Adw.ApplicationWindow window {
   title: "Offload";
-  default-width: 1120;
-  default-height: 720;
+  default-width: 1180;
+  default-height: 740;
 
-  content: Adw.ToolbarView {
-    [top]
-    Adw.HeaderBar {
-      title-widget: Adw.WindowTitle {
+  content: Adw.ToastOverlay toast_overlay {
+    child: Adw.NavigationSplitView split_view {
+      min-sidebar-width: 240;
+      max-sidebar-width: 300;
+      sidebar-width-fraction: 0.24;
+
+      sidebar: Adw.NavigationPage {
         title: "Offload";
-      };
-    }
 
-    content: Adw.StatusPage {
-      icon-name: "camera-photo-symbolic";
-      title: "No Camera or SD Card Connected";
-      description: "Connect a camera via USB or insert an SD card to browse embedded previews and import photos.";
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            show-end-title-buttons: false;
+
+            title-widget: Adw.WindowTitle {
+              title: "Offload";
+            };
+
+            [end]
+            Gtk.Button open_folder_sidebar_btn {
+              icon-name: "folder-open-symbolic";
+              tooltip-text: "Open Folder… (Ctrl+O)";
+
+              accessibility {
+                label: "Open folder";
+              }
+            }
+          }
+
+          content: Gtk.Box sidebar_container {
+            orientation: vertical;
+          };
+
+          [bottom]
+          Gtk.Box {
+            orientation: horizontal;
+            margin-start: 12;
+            margin-end: 12;
+            margin-top: 8;
+            margin-bottom: 8;
+            spacing: 8;
+
+            Gtk.Label {
+              label: "Embedded JPEGs";
+              hexpand: true;
+              xalign: 0;
+              styles ["caption", "dim-label"]
+            }
+
+            Gtk.Label status_hint_label {
+              label: "Ready";
+              xalign: 1;
+              styles ["caption", "dim-label"]
+            }
+          }
+        };
+      };
+
+      content: Adw.NavigationPage {
+        title: "Photos";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar content_header {
+            title-widget: Adw.WindowTitle header_title {
+              title: "Offload";
+              subtitle: "No device selected";
+            };
+
+            [end]
+            Gtk.MenuButton main_menu_btn {
+              icon-name: "open-menu-symbolic";
+              tooltip-text: "Main Menu";
+              menu-model: primary_menu;
+
+              accessibility {
+                label: "Main menu";
+              }
+            }
+          }
+
+          content: Gtk.Box content_root {
+            orientation: vertical;
+            vexpand: true;
+            hexpand: true;
+
+            Adw.Banner status_banner {
+              revealed: false;
+              button-label: "Retry";
+            }
+
+            Gtk.Stack main_stack {
+              vexpand: true;
+              hexpand: true;
+              transition-type: crossfade;
+            }
+          };
+        };
+      };
     };
   };
+}
+
+menu primary_menu {
+  section {
+    item {
+      label: "Open Folder…";
+      action: "win.open-folder";
+    }
+    item {
+      label: "Preferences";
+      action: "win.preferences";
+    }
+  }
+  section {
+    item {
+      label: "About Offload";
+      action: "win.about";
+    }
+  }
 }

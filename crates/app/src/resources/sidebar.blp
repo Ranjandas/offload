@@ -1,0 +1,73 @@
+using Gtk 4.0;
+
+Gtk.ScrolledWindow sidebar_root {
+  hscrollbar-policy: never;
+  vexpand: true;
+
+  child: Gtk.Box {
+    orientation: vertical;
+    margin-start: 8;
+    margin-end: 8;
+    margin-top: 6;
+    margin-bottom: 12;
+    spacing: 4;
+
+    Gtk.Label cameras_label {
+      label: "Cameras (USB)";
+      xalign: 0;
+      margin-start: 8;
+      margin-top: 8;
+      margin-bottom: 2;
+      visible: false;
+      styles ["heading", "caption", "dim-label"]
+    }
+
+    Gtk.ListBox cameras_list {
+      selection-mode: single;
+      visible: false;
+      styles ["navigation-sidebar"]
+    }
+
+    Gtk.Label storage_label {
+      label: "Removable Storage";
+      xalign: 0;
+      margin-start: 8;
+      margin-top: 8;
+      margin-bottom: 2;
+      visible: false;
+      styles ["heading", "caption", "dim-label"]
+    }
+
+    Gtk.ListBox storage_list {
+      selection-mode: single;
+      visible: false;
+      styles ["navigation-sidebar"]
+    }
+
+    Gtk.Label folders_label {
+      label: "Opened Folders";
+      xalign: 0;
+      margin-start: 8;
+      margin-top: 8;
+      margin-bottom: 2;
+      visible: false;
+      styles ["heading", "caption", "dim-label"]
+    }
+
+    Gtk.ListBox folders_list {
+      selection-mode: single;
+      visible: false;
+      styles ["navigation-sidebar"]
+    }
+
+    Gtk.Label empty_sidebar_label {
+      label: "No devices connected";
+      margin-top: 28;
+      margin-start: 12;
+      margin-end: 12;
+      wrap: true;
+      justify: center;
+      styles ["caption", "dim-label"]
+    }
+  };
+}

@@ -11,7 +11,7 @@ fn main() {
 
     fs::create_dir_all(&ui_out_dir).expect("failed to create ui output directory");
 
-    let blp_files = ["window.blp"];
+    let blp_files = ["window.blp", "sidebar.blp", "empty_state.blp"];
     for blp in blp_files {
         let input = resources_dir.join(blp);
         let output = ui_out_dir.join(blp.replace(".blp", ".ui"));
@@ -28,6 +28,11 @@ fn main() {
             .expect("failed to run blueprint-compiler (ensure .venv/bin is on PATH)");
         assert!(status.success(), "blueprint-compiler failed on {blp}");
     }
+
+    let css_in = resources_dir.join("style.css");
+    let css_out = out_dir.join("style.css");
+    println!("cargo:rerun-if-changed={}", css_in.display());
+    fs::copy(&css_in, &css_out).expect("failed to copy style.css to OUT_DIR");
 
     let gresource_xml = resources_dir.join("offload.gresource.xml");
     let gresource_out = out_dir.join("offload.gresource");

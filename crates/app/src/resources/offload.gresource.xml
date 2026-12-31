@@ -2,5 +2,8 @@
 <gresources>
   <gresource prefix="/io/github/ranjandas/Offload">
     <file preprocess="xml-stripblanks">ui/window.ui</file>
+    <file preprocess="xml-stripblanks">ui/sidebar.ui</file>
+    <file preprocess="xml-stripblanks">ui/empty_state.ui</file>
+    <file>style.css</file>
   </gresource>
 </gresources>
