@@ -191,6 +191,7 @@
 .docs-article-content > h1:first-child {
   margin-top: 0;
   margin-bottom: 16px;
+  font-family: var(--font-display);
   font-size: clamp(1.65rem, 2.4vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.025em;
@@ -202,6 +203,7 @@
   margin-bottom: 12px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
+  font-family: var(--font-display);
   font-size: 1.3rem;
   font-weight: 700;
   letter-spacing: -0.018em;
@@ -211,6 +213,7 @@
 .docs-article-content h3 {
   margin-top: 26px;
   margin-bottom: 8px;
+  font-family: var(--font-display);
   font-size: 1.06rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -430,6 +433,7 @@
 }
 
 .docs-pager-title {
+  font-family: var(--font-display);
   font-size: 1rem;
   color: var(--fg);
 }
