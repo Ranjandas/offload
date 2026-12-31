@@ -3,6 +3,15 @@
 //! This crate contains zero GTK/GLib dependencies so it can be built, tested,
 //! and reused independently of the GUI frontend.
 
+pub mod device;
+pub mod error;
+
+pub use device::{
+    Device, DeviceInfo, DeviceKind, FileKind, LocalDevice, MediaFile, MediaItem, ScanOptions,
+    group_media_files,
+};
+pub use error::{OffloadError, Result};
+
 pub const APP_NAME: &str = "Offload";
 pub const APP_ID: &str = "io.github.ranjandas.Offload";
 

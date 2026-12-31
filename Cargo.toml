@@ -14,6 +14,7 @@ authors = ["Ranjandas"]
 
 [workspace.dependencies]
 offload-core = { path = "crates/core" }
+thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
