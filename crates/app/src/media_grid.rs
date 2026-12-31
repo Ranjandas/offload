@@ -8,8 +8,9 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use offload_core::{
-    CacheKey, CancelToken, ExtractionPool, FileKind, MediaItem, Preview, SubfolderTemplate,
-    ThumbnailCache, extract_preview, is_already_imported, resolve_destination_dir,
+    CacheKey, CancelToken, CategorySummary, ExtractionPool, FileCategory, FileKind, FileTypeFilter,
+    MediaItem, Preview, SubfolderTemplate, ThumbnailCache, available_categories, extract_preview,
+    is_already_imported, narrow_item, resolve_destination_dir,
 };
 
 use crate::sidebar::format_bytes;
@@ -76,6 +77,8 @@ pub struct MediaBrowser {
     store: gio::ListStore,
     selection: gtk::MultiSelection,
     all_items: RefCell<Vec<MediaItem>>,
+    available_types: RefCell<Vec<CategorySummary>>,
+    type_filter: RefCell<FileTypeFilter>,
     failed_ids: RefCell<HashSet<String>>,
     hide_imported: Cell<bool>,
     dest_root: RefCell<PathBuf>,
@@ -119,6 +122,8 @@ impl MediaBrowser {
             store,
             selection,
             all_items: RefCell::new(Vec::new()),
+            available_types: RefCell::new(Vec::new()),
+            type_filter: RefCell::new(FileTypeFilter::all()),
             failed_ids: RefCell::new(HashSet::new()),
             hide_imported: Cell::new(false),
             dest_root: RefCell::new(default_dest),
@@ -226,6 +231,31 @@ impl MediaBrowser {
         self.rebuild_model();
     }
 
+    pub fn hide_imported(&self) -> bool {
+        self.hide_imported.get()
+    }
+
+    pub fn available_categories(&self) -> Vec<CategorySummary> {
+        self.available_types.borrow().clone()
+    }
+
+    pub fn type_filter(&self) -> FileTypeFilter {
+        self.type_filter.borrow().clone()
+    }
+
+    pub fn set_type_enabled(&self, category: FileCategory, enabled: bool) {
+        self.type_filter.borrow_mut().set_enabled(category, enabled);
+        self.selection.unselect_all();
+        self.rebuild_model();
+    }
+
+    pub fn reset_filters(&self) {
+        self.type_filter.borrow_mut().clear();
+        self.hide_imported.set(false);
+        self.selection.unselect_all();
+        self.rebuild_model();
+    }
+
     #[allow(dead_code)]
     pub fn set_destination(&self, dest_root: PathBuf, template: SubfolderTemplate) {
         *self.dest_root.borrow_mut() = dest_root;
@@ -254,6 +284,9 @@ impl MediaBrowser {
         self.active_pictures.borrow_mut().clear();
 
         *self.device_name.borrow_mut() = device_name;
+        let cats = available_categories(&items);
+        self.type_filter.borrow_mut().prune_to(&cats);
+        *self.available_types.borrow_mut() = cats;
         *self.all_items.borrow_mut() = items;
         self.failed_ids.borrow_mut().clear();
         self.selection.unselect_all();
@@ -362,27 +395,29 @@ impl MediaBrowser {
         let dev_name = self.device_name.borrow().clone();
         let hide = self.hide_imported.get();
         let failed = self.failed_ids.borrow().clone();
+        let type_filter = self.type_filter.borrow().clone();
 
         let entries: Vec<glib::BoxedAnyObject> = self
             .all_items
             .borrow()
             .iter()
             .filter_map(|item| {
+                let narrowed = narrow_item(item, &type_filter)?;
                 let target_dir = resolve_destination_dir(
                     &dest,
                     tmpl,
                     None,
-                    item.modified.or(item.primary.modified),
+                    narrowed.modified.or(narrowed.primary.modified),
                     None,
                     &dev_name,
                 );
-                let imported = is_already_imported(item, &target_dir);
+                let imported = is_already_imported(&narrowed, &target_dir);
                 if hide && imported {
                     return None;
                 }
-                let is_failed = failed.contains(&item.id);
+                let is_failed = failed.contains(&narrowed.id) || failed.contains(&item.id);
                 Some(glib::BoxedAnyObject::new(MediaEntry {
-                    item: item.clone(),
+                    item: narrowed,
                     imported,
                     failed: is_failed,
                 }))

@@ -28,6 +28,11 @@ pub struct WindowState {
     pub status_hint_label: gtk::Label,
     pub main_stack: gtk::Stack,
     pub select_all_btn: gtk::Button,
+    pub filter_btn: gtk::MenuButton,
+    pub filter_btn_label: gtk::Label,
+    pub filter_types_box: gtk::Box,
+    pub hide_imported_switch: gtk::Switch,
+    pub reset_filters_btn: gtk::Button,
     pub sidebar: Rc<SidebarController>,
     pub browser: Rc<MediaBrowser>,
     pub import_bar: Rc<ImportBar>,
@@ -83,9 +88,19 @@ pub fn build_and_present(app: &adw::Application) {
     let select_all_btn: gtk::Button = builder
         .object("select_all_btn")
         .expect("select_all_btn missing");
-    let hide_imported_btn: gtk::ToggleButton = builder
-        .object("hide_imported_btn")
-        .expect("hide_imported_btn missing");
+    let filter_btn: gtk::MenuButton = builder.object("filter_btn").expect("filter_btn missing");
+    let filter_btn_label: gtk::Label = builder
+        .object("filter_btn_label")
+        .expect("filter_btn_label missing");
+    let filter_types_box: gtk::Box = builder
+        .object("filter_types_box")
+        .expect("filter_types_box missing");
+    let hide_imported_switch: gtk::Switch = builder
+        .object("hide_imported_switch")
+        .expect("hide_imported_switch missing");
+    let reset_filters_btn: gtk::Button = builder
+        .object("reset_filters_btn")
+        .expect("reset_filters_btn missing");
 
     window.set_application(Some(app));
 
@@ -160,6 +175,11 @@ pub fn build_and_present(app: &adw::Application) {
         status_hint_label,
         main_stack,
         select_all_btn: select_all_btn.clone(),
+        filter_btn,
+        filter_btn_label,
+        filter_types_box,
+        hide_imported_switch: hide_imported_switch.clone(),
+        reset_filters_btn: reset_filters_btn.clone(),
         sidebar,
         browser,
         import_bar,
@@ -222,15 +242,18 @@ pub fn build_and_present(app: &adw::Application) {
         browser_sel.select_all_or_none();
     });
 
-    let browser_filter = Rc::clone(&state.browser);
-    hide_imported_btn.connect_toggled(move |btn| {
-        let hide = btn.is_active();
-        btn.set_label(if hide {
-            "Showing New Only"
-        } else {
-            "Hide Imported"
-        });
-        browser_filter.set_hide_imported(hide);
+    let state_filter_switch = Rc::clone(&state);
+    hide_imported_switch.connect_state_set(move |_, active| {
+        state_filter_switch.browser.set_hide_imported(active);
+        update_filter_indicator(&state_filter_switch);
+        glib::Propagation::Proceed
+    });
+
+    let state_reset = Rc::clone(&state);
+    reset_filters_btn.connect_clicked(move |_| {
+        state_reset.browser.reset_filters();
+        state_reset.hide_imported_switch.set_active(false);
+        rebuild_filter_popover(&state_reset);
     });
 
     wire_actions(&state);
@@ -421,6 +444,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
             state_clone
                 .browser
                 .set_items(dev_name_for_ui.clone(), items);
+            rebuild_filter_popover(&state_clone);
             glib::ControlFlow::Break
         }
         Ok(Err(err)) => {
@@ -602,6 +626,74 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
             }
         }
     });
+}
+
+fn update_filter_indicator(state: &Rc<WindowState>) {
+    let filter = state.browser.type_filter();
+    let hide = state.browser.hide_imported();
+    let active = !filter.is_empty() || hide;
+    state.filter_btn_label.set_label(&filter.button_label(hide));
+    if active {
+        state.filter_btn.add_css_class("suggested-action");
+    } else {
+        state.filter_btn.remove_css_class("suggested-action");
+    }
+    state.reset_filters_btn.set_sensitive(active);
+}
+
+fn rebuild_filter_popover(state: &Rc<WindowState>) {
+    while let Some(child) = state.filter_types_box.first_child() {
+        state.filter_types_box.remove(&child);
+    }
+
+    let current = state.browser.type_filter();
+    let categories = state.browser.available_categories();
+    if categories.is_empty() {
+        state.filter_types_box.append(
+            &gtk::Label::builder()
+                .label("No media files found")
+                .xalign(0.0)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+    } else {
+        for summary in categories {
+            let row = gtk::Box::builder()
+                .orientation(gtk::Orientation::Horizontal)
+                .spacing(8)
+                .build();
+
+            let check = gtk::CheckButton::builder()
+                .label(summary.category.label())
+                .active(current.contains(summary.category))
+                .hexpand(true)
+                .build();
+
+            let hint = gtk::Label::builder()
+                .label(format!(
+                    "{} · {}",
+                    summary.extensions.join(", "),
+                    summary.count
+                ))
+                .xalign(1.0)
+                .valign(gtk::Align::Center)
+                .css_classes(["caption", "dim-label"])
+                .build();
+
+            let cat = summary.category;
+            let state_cb = Rc::clone(state);
+            check.connect_toggled(move |btn| {
+                state_cb.browser.set_type_enabled(cat, btn.is_active());
+                update_filter_indicator(&state_cb);
+            });
+
+            row.append(&check);
+            row.append(&hint);
+            state.filter_types_box.append(&row);
+        }
+    }
+
+    update_filter_indicator(state);
 }
 
 fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
