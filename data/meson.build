@@ -40,3 +40,13 @@ compile_schemas = find_program('glib-compile-schemas', required: false)
 if compile_schemas.found()
   test('validate-gschema', compile_schemas, args: ['--strict', '--dry-run', meson.current_source_dir()])
 endif
+
+install_data(
+  'icons/hicolor/scalable/apps/io.github.ranjandas.Offload.svg',
+  install_dir: datadir / 'icons' / 'hicolor' / 'scalable' / 'apps',
+)
+
+install_data(
+  'icons/hicolor/symbolic/apps/io.github.ranjandas.Offload-symbolic.svg',
+  install_dir: datadir / 'icons' / 'hicolor' / 'symbolic' / 'apps',
+)

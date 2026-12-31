@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3584e4"/>
+      <stop offset="100%" stop-color="#1c71d8"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#deddda"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded GNOME squircle base -->
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="url(#bg)"/>
+  <!-- SD card silhouette -->
+  <path d="M40 30 h34 l16 16 v48 a6 6 0 0 1 -6 6 H40 a6 6 0 0 1 -6 -6 V36 a6 6 0 0 1 6 -6 z" fill="url(#card)"/>
+  <!-- Gold contacts hint -->
+  <g fill="#e5a50a" opacity="0.85">
+    <rect x="44" y="38" width="6" height="10" rx="1.5"/>
+    <rect x="54" y="38" width="6" height="10" rx="1.5"/>
+    <rect x="64" y="38" width="6" height="10" rx="1.5"/>
+  </g>
+  <!-- Downward offload transfer arrow -->
+  <path d="M64 56 v24 m0 0 l-11 -11 m11 11 l11 -11" fill="none" stroke="#1c71d8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="46" y="88" width="36" height="5" rx="2.5" fill="#1c71d8" opacity="0.8"/>
+</svg>
