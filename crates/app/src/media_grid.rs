@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
@@ -89,6 +89,8 @@ pub struct MediaBrowser {
     available_types: RefCell<Vec<CategorySummary>>,
     type_filter: RefCell<FileTypeFilter>,
     failed_ids: RefCell<HashSet<String>>,
+    imported_cache: RefCell<HashMap<(String, FileKind), bool>>,
+    texture_cache: Rc<RefCell<HashMap<String, gdk::Texture>>>,
     hide_imported: Cell<bool>,
     dest_root: RefCell<PathBuf>,
     template: Cell<SubfolderTemplate>,
@@ -124,6 +126,8 @@ impl MediaBrowser {
 
         let (thumb_tx, thumb_rx) = mpsc::channel::<ThumbResult>();
         let active_pictures: Rc<RefCell<Vec<ActivePicture>>> = Rc::new(RefCell::new(Vec::new()));
+        let texture_cache: Rc<RefCell<HashMap<String, gdk::Texture>>> =
+            Rc::new(RefCell::new(HashMap::new()));
 
         let browser = Rc::new(Self {
             root: gtk::Stack::builder()
@@ -137,6 +141,8 @@ impl MediaBrowser {
             available_types: RefCell::new(Vec::new()),
             type_filter: RefCell::new(FileTypeFilter::all()),
             failed_ids: RefCell::new(HashSet::new()),
+            imported_cache: RefCell::new(HashMap::new()),
+            texture_cache: Rc::clone(&texture_cache),
             hide_imported: Cell::new(false),
             dest_root: RefCell::new(default_dest),
             template: Cell::new(SubfolderTemplate::YearMonthDay),
@@ -193,6 +199,7 @@ impl MediaBrowser {
 
         // Drain completed thumbnail extractions onto the GTK main thread.
         let weak_pics = Rc::downgrade(&active_pictures);
+        let weak_tex_cache = Rc::downgrade(&texture_cache);
         let weak_browser = Rc::downgrade(&browser);
         glib::timeout_add_local(Duration::from_millis(16), move || {
             let (Some(pics), Some(b)) = (weak_pics.upgrade(), weak_browser.upgrade()) else {
@@ -210,6 +217,10 @@ impl MediaBrowser {
                     .jpeg_bytes
                     .as_deref()
                     .and_then(|bytes| decode_scaled_texture(bytes, res.orientation));
+
+                if let (Some(tex), Some(tc)) = (&texture, weak_tex_cache.upgrade()) {
+                    tc.borrow_mut().insert(res.item_id.clone(), tex.clone());
+                }
 
                 let pics_ref = pics.borrow();
                 for (id, epoch, pic, _) in pics_ref.iter() {
@@ -274,6 +285,7 @@ impl MediaBrowser {
     pub fn set_destination(&self, dest_root: PathBuf, template: SubfolderTemplate) {
         *self.dest_root.borrow_mut() = dest_root;
         self.template.set(template);
+        self.imported_cache.borrow_mut().clear();
         self.rebuild_model();
     }
 
@@ -302,6 +314,8 @@ impl MediaBrowser {
         *self.cancel_token.borrow_mut() = CancelToken::new();
         self.generation.set(self.generation.get() + 1);
         self.active_pictures.borrow_mut().clear();
+        self.imported_cache.borrow_mut().clear();
+        self.texture_cache.borrow_mut().clear();
 
         *self.device_name.borrow_mut() = device_name;
         *self.active_camera.borrow_mut() = camera;
@@ -398,6 +412,7 @@ impl MediaBrowser {
 
     #[allow(dead_code)]
     pub fn refresh_status(&self) {
+        self.imported_cache.borrow_mut().clear();
         self.rebuild_model();
     }
 
@@ -427,21 +442,26 @@ impl MediaBrowser {
         let failed = self.failed_ids.borrow().clone();
         let type_filter = self.type_filter.borrow().clone();
 
+        let mut imported_cache = self.imported_cache.borrow_mut();
         let entries: Vec<glib::BoxedAnyObject> = self
             .all_items
             .borrow()
             .iter()
             .filter_map(|item| {
                 let narrowed = narrow_item(item, &type_filter)?;
-                let target_dir = resolve_destination_dir(
-                    &dest,
-                    tmpl,
-                    None,
-                    narrowed.modified.or(narrowed.primary.modified),
-                    None,
-                    &dev_name,
-                );
-                let imported = is_already_imported(&narrowed, &target_dir);
+                let imported = *imported_cache
+                    .entry((narrowed.id.clone(), narrowed.kind))
+                    .or_insert_with(|| {
+                        let target_dir = resolve_destination_dir(
+                            &dest,
+                            tmpl,
+                            None,
+                            narrowed.modified.or(narrowed.primary.modified),
+                            None,
+                            &dev_name,
+                        );
+                        is_already_imported(&narrowed, &target_dir)
+                    });
                 if hide && imported {
                     return None;
                 }
@@ -453,6 +473,7 @@ impl MediaBrowser {
                 }))
             })
             .collect();
+        drop(imported_cache);
 
         self.store.splice(0, self.store.n_items(), &entries);
         self.emit_counts();
@@ -480,6 +501,13 @@ impl MediaBrowser {
 
         if is_video {
             picture.set_paintable(gdk::Paintable::NONE);
+            return;
+        }
+
+        // Instant hit: reuse already-decoded GdkTexture for this device session so
+        // scrolling back up and toggling filters never re-decodes JPEGs on the UI thread.
+        if let Some(tex) = self.texture_cache.borrow().get(&item_id) {
+            picture.set_paintable(Some(tex));
             return;
         }
 
@@ -511,6 +539,9 @@ impl MediaBrowser {
             // queueing behind slow USB camera requests.
             if let Some(bytes) = cache.get_memory(&cache_key) {
                 if let Some(tex) = decode_scaled_texture(&bytes, None) {
+                    self.texture_cache
+                        .borrow_mut()
+                        .insert(item_id.clone(), tex.clone());
                     picture.set_paintable(Some(&tex));
                 }
                 return;
@@ -564,6 +595,9 @@ impl MediaBrowser {
         // Fast memory cache hit renders immediately without worker roundtrip.
         if let Some(bytes) = cache.get_memory(&cache_key) {
             if let Some(tex) = decode_scaled_texture(&bytes, None) {
+                self.texture_cache
+                    .borrow_mut()
+                    .insert(item_id.clone(), tex.clone());
                 picture.set_paintable(Some(&tex));
             }
             return;
