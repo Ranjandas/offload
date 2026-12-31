@@ -264,13 +264,13 @@ impl ThumbnailCache {
         self.dir.join(format!("{}.jpg", key.as_str()))
     }
 
-    /// Look up thumbnail bytes in memory, falling back to disk and warming memory.
-    pub fn get(&self, key: &CacheKey) -> Option<Vec<u8>> {
-        if let Some(bytes) = self.mem.lock().unwrap().get(key.as_str()) {
-            self.touch_disk_entry(key.as_str());
-            return Some(bytes);
-        }
+    /// Fast, non-I/O lookup from the in-memory LRU cache only.
+    pub fn get_memory(&self, key: &CacheKey) -> Option<Vec<u8>> {
+        self.mem.lock().unwrap().get(key.as_str())
+    }
 
+    /// Look up thumbnail bytes on disk (warming the in-memory cache on hit).
+    pub fn get_disk(&self, key: &CacheKey) -> Option<Vec<u8>> {
         let path = self.path_for(key);
         let bytes = fs::read(&path).ok()?;
         self.touch_disk_entry(key.as_str());
@@ -279,6 +279,15 @@ impl ThumbnailCache {
             .unwrap()
             .insert(key.as_str().to_string(), bytes.clone());
         Some(bytes)
+    }
+
+    /// Look up thumbnail bytes in memory, falling back to disk and warming memory.
+    pub fn get(&self, key: &CacheKey) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.get_memory(key) {
+            self.touch_disk_entry(key.as_str());
+            return Some(bytes);
+        }
+        self.get_disk(key)
     }
 
     fn touch_disk_entry(&self, key: &str) {
