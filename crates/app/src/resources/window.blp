@@ -155,15 +155,18 @@ Adw.ApplicationWindow window {
               hexpand: true;
               transition-type: crossfade;
 
-              Adw.StatusPage scanning_page {
+              Gtk.StackPage {
                 name: "scanning";
-                title: "Scanning…";
-                description: "Reading media from your device";
 
-                child: Adw.Spinner {
-                  width-request: 32;
-                  height-request: 32;
-                  halign: center;
+                child: Adw.StatusPage scanning_page {
+                  title: "Scanning…";
+                  description: "Reading media from your device";
+
+                  child: Adw.Spinner {
+                    width-request: 32;
+                    height-request: 32;
+                    halign: center;
+                  };
                 };
               }
             }
