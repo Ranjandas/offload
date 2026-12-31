@@ -6,9 +6,9 @@
 
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use crate::device::{
@@ -150,9 +150,16 @@ pub fn parse_list_files(stdout: &str) -> Vec<MediaFile> {
             continue;
         }
         let name = parts[1].to_string();
-        // Size is normally column 3 (KB in default output or bytes when available).
-        // Support both `rd 27053260` and `rd 26419 KB`.
-        let size = parts[3].parse::<u64>().unwrap_or(0);
+        // Size is normally column 3 (bytes or followed by a unit token like `KB`/`MB`/`GB`).
+        // Support both `rd 27053260` and `rd 29262 KB`.
+        let raw_size = parts[3].parse::<u64>().unwrap_or(0);
+        let multiplier = match parts.get(4).map(|s| s.to_ascii_lowercase()).as_deref() {
+            Some("kb") => 1024,
+            Some("mb") => 1024 * 1024,
+            Some("gb") => 1024 * 1024 * 1024,
+            _ => 1,
+        };
+        let size = raw_size.saturating_mul(multiplier);
         let modified = parts
             .last()
             .and_then(|s| s.parse::<u64>().ok())
@@ -187,11 +194,46 @@ pub fn detect_cameras(runner: &dyn CommandRunner) -> Result<Vec<DetectedCamera>>
     Ok(parse_auto_detect(&out.stdout))
 }
 
+/// `gphoto2 --get-thumbnail` prepends `thumb_` to the requested filename on disk
+/// and prints `Saving file as <path>`. Resolve the actual written file path.
+fn resolve_saved_thumbnail_path(stdout: &str, requested: &Path) -> PathBuf {
+    for line in stdout.lines().rev() {
+        if let Some(saved) = line.trim().strip_prefix("Saving file as ") {
+            let path = PathBuf::from(saved.trim());
+            if path.exists() {
+                return path;
+            }
+        }
+    }
+    if let Some(name) = requested.file_name().and_then(|n| n.to_str()) {
+        let prefixed = requested
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!("thumb_{name}"));
+        if prefixed.exists() {
+            return prefixed;
+        }
+    }
+    requested.to_path_buf()
+}
+
+fn thumbnail_prefixed_path(requested: &Path) -> Option<PathBuf> {
+    let name = requested.file_name().and_then(|n| n.to_str())?;
+    Some(
+        requested
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(format!("thumb_{name}")),
+    )
+}
+
 /// `Device` implementation backed by the `gphoto2` CLI.
 pub struct GphotoCamera {
     info: DeviceInfo,
     port: String,
     runner: Arc<dyn CommandRunner>,
+    /// Serializes PTP CLI calls against this camera port (PTP is single-threaded).
+    io_lock: Mutex<()>,
 }
 
 impl GphotoCamera {
@@ -211,7 +253,16 @@ impl GphotoCamera {
             total_bytes: None,
             available_bytes: None,
         };
-        Self { info, port, runner }
+        Self {
+            info,
+            port,
+            runner,
+            io_lock: Mutex::new(()),
+        }
+    }
+
+    pub fn port(&self) -> &str {
+        &self.port
     }
 
     fn split_camera_path<'a>(&self, file: &'a MediaFile) -> (&'a str, &'a str) {
@@ -233,30 +284,42 @@ impl GphotoCamera {
         let (folder, filename) = self.split_camera_path(file);
         let tmp = self.temp_output_path("thumb", filename);
         let tmp_str = tmp.to_string_lossy().into_owned();
+        let prefixed = thumbnail_prefixed_path(&tmp);
 
-        let out = self.runner.run(
-            "gphoto2",
-            &[
-                "--port",
-                &self.port,
-                "--folder",
-                folder,
-                "--get-thumbnail",
-                filename,
-                "--filename",
-                &tmp_str,
-                "--force-overwrite",
-            ],
-        )?;
+        let out = {
+            let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.runner.run(
+                "gphoto2",
+                &[
+                    "--port",
+                    &self.port,
+                    "--folder",
+                    folder,
+                    "--get-thumbnail",
+                    filename,
+                    "--filename",
+                    &tmp_str,
+                    "--force-overwrite",
+                ],
+            )?
+        };
 
         if !out.success {
             let _ = fs::remove_file(&tmp);
+            if let Some(p) = &prefixed {
+                let _ = fs::remove_file(p);
+            }
             return Err(map_gphoto_error(&self.info.name, &out.stderr));
         }
 
-        let bytes = fs::read(&tmp).map_err(|e| OffloadError::io(&tmp, e))?;
+        let actual = resolve_saved_thumbnail_path(&out.stdout, &tmp);
+        let bytes = fs::read(&actual).map_err(|e| OffloadError::io(&actual, e));
+        let _ = fs::remove_file(&actual);
         let _ = fs::remove_file(&tmp);
-        Ok(bytes)
+        if let Some(p) = &prefixed {
+            let _ = fs::remove_file(p);
+        }
+        bytes
     }
 }
 
@@ -283,9 +346,11 @@ impl Device for GphotoCamera {
     }
 
     fn list_media(&self, options: &ScanOptions) -> Result<Vec<MediaItem>> {
-        let out = self
-            .runner
-            .run("gphoto2", &["--port", &self.port, "--list-files"])?;
+        let out = {
+            let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.runner
+                .run("gphoto2", &["--port", &self.port, "--list-files"])?
+        };
         if !out.success {
             return Err(map_gphoto_error(&self.info.name, &out.stderr));
         }
@@ -298,20 +363,23 @@ impl Device for GphotoCamera {
         let tmp = self.temp_output_path("get", filename);
         let tmp_str = tmp.to_string_lossy().into_owned();
 
-        let out = self.runner.run(
-            "gphoto2",
-            &[
-                "--port",
-                &self.port,
-                "--folder",
-                folder,
-                "--get-file",
-                filename,
-                "--filename",
-                &tmp_str,
-                "--force-overwrite",
-            ],
-        )?;
+        let out = {
+            let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.runner.run(
+                "gphoto2",
+                &[
+                    "--port",
+                    &self.port,
+                    "--folder",
+                    folder,
+                    "--get-file",
+                    filename,
+                    "--filename",
+                    &tmp_str,
+                    "--force-overwrite",
+                ],
+            )?
+        };
 
         if !out.success {
             let _ = fs::remove_file(&tmp);
@@ -327,17 +395,20 @@ impl Device for GphotoCamera {
 
     fn delete_file(&self, file: &MediaFile) -> Result<()> {
         let (folder, filename) = self.split_camera_path(file);
-        let out = self.runner.run(
-            "gphoto2",
-            &[
-                "--port",
-                &self.port,
-                "--folder",
-                folder,
-                "--delete-file",
-                filename,
-            ],
-        )?;
+        let out = {
+            let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+            self.runner.run(
+                "gphoto2",
+                &[
+                    "--port",
+                    &self.port,
+                    "--folder",
+                    folder,
+                    "--delete-file",
+                    filename,
+                ],
+            )?
+        };
         if !out.success {
             return Err(map_gphoto_error(&self.info.name, &out.stderr));
         }
@@ -432,6 +503,53 @@ There are 3 files in folder '/store_00010001/DCIM/100NZF'.
         assert_eq!(items[0].paired_jpeg.as_ref().unwrap().name, "DSC_0401.JPG");
         assert_eq!(items[0].sidecars.len(), 1);
         assert_eq!(items[0].sidecars[0].name, "DSC_0401.xmp");
+    }
+
+    #[test]
+    fn parses_real_nikon_zf_list_files_with_kb_units() {
+        let sample = "\
+There is no file in folder '/'.
+There is no file in folder '/store_00010001'.
+There is no file in folder '/store_00010001/DCIM'.
+There are 1038 files in folder '/store_00010001/DCIM/101NCZ_F'.
+#1     DSC_7457.JPG               rd 13396 KB 6048x4032 image/jpeg 1797659407
+#2     DSC_7457.NEF               rd 29262 KB application/x-unknown 1797659407
+";
+        let files = parse_list_files(sample);
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].size, 13396 * 1024);
+        assert_eq!(files[1].size, 29262 * 1024);
+        assert_eq!(files[0].parent_dir, "/store_00010001/DCIM/101NCZ_F");
+    }
+
+    #[test]
+    fn resolves_thumb_prefixed_output_file() {
+        struct ThumbWriterRunner;
+        impl CommandRunner for ThumbWriterRunner {
+            fn run(&self, _program: &str, args: &[&str]) -> Result<CommandOutput> {
+                let idx = args.iter().position(|a| *a == "--filename").unwrap();
+                let requested = PathBuf::from(args[idx + 1]);
+                let actual = thumbnail_prefixed_path(&requested).unwrap();
+                fs::write(&actual, b"jpeg-thumb").unwrap();
+                Ok(CommandOutput {
+                    success: true,
+                    stdout: format!("Saving file as {}\n", actual.display()),
+                    stderr: String::new(),
+                })
+            }
+        }
+
+        let cam = GphotoCamera::new("Nikon Zf", "usb:003,022", Arc::new(ThumbWriterRunner));
+        let file = MediaFile {
+            id: "/store_00010001/DCIM/101NCZ_F/DSC_7457.JPG".into(),
+            parent_dir: "/store_00010001/DCIM/101NCZ_F".into(),
+            name: "DSC_7457.JPG".into(),
+            size: 13396 * 1024,
+            modified: None,
+            path: None,
+        };
+        let bytes = cam.get_thumbnail(&file).unwrap();
+        assert_eq!(bytes, b"jpeg-thumb");
     }
 
     #[test]
