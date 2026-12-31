@@ -17,10 +17,11 @@ pub struct SidebarDevice {
     pub camera_port: Option<String>,
 }
 
-/// Callback invoked when the user selects a device or requests safe eject.
+/// Callback invoked when the user selects, ejects/disconnects, or removes a device.
 pub struct SidebarCallbacks {
     pub on_select: Box<dyn Fn(SidebarDevice)>,
     pub on_eject: Box<dyn Fn(SidebarDevice)>,
+    pub on_removed: Box<dyn Fn(String)>,
 }
 
 /// Manages the grouped sidebar lists and live `gio::VolumeMonitor` watching.
@@ -148,6 +149,10 @@ impl SidebarController {
         let weak = Rc::downgrade(self);
         self.monitor.connect_mount_removed(move |_, mount| {
             if let Some(ctrl) = weak.upgrade() {
+                if let Some(root) = mount.root().path() {
+                    let id = root.to_string_lossy().into_owned();
+                    (ctrl.callbacks.on_removed)(id);
+                }
                 ctrl.refresh();
                 let uri = mount.root().uri();
                 if uri.starts_with("gphoto2://") || uri.starts_with("mtp://") {
@@ -274,8 +279,18 @@ impl SidebarController {
     }
 
     pub fn set_cameras(self: &Rc<Self>, cameras: Vec<SidebarDevice>) {
+        let removed_ids: Vec<String> = {
+            let prev = self.cameras.borrow();
+            prev.iter()
+                .filter(|old| !cameras.iter().any(|c| c.info.id == old.info.id))
+                .map(|old| old.info.id.clone())
+                .collect()
+        };
         *self.cameras.borrow_mut() = cameras;
         self.refresh();
+        for id in removed_ids {
+            (self.callbacks.on_removed)(id);
+        }
     }
 
     /// Return any active `gvfs-gphoto2` or `mtp` mounts holding a USB camera lock.
@@ -429,17 +444,25 @@ impl SidebarController {
 
         hbox.append(&meta_box);
 
-        if dev.mount.is_some() {
+        if dev.mount.is_some() || dev.info.kind == DeviceKind::UsbCamera {
+            let is_camera = dev.info.kind == DeviceKind::UsbCamera;
+            let tooltip = if is_camera {
+                "Safely Disconnect"
+            } else {
+                "Safely Eject"
+            };
+            let a11y_label = if is_camera {
+                format!("Disconnect {}", dev.info.name)
+            } else {
+                format!("Eject {}", dev.info.name)
+            };
             let eject_btn = gtk::Button::builder()
                 .icon_name("media-eject-symbolic")
-                .tooltip_text("Safely Eject")
+                .tooltip_text(tooltip)
                 .valign(gtk::Align::Center)
                 .css_classes(["flat", "circular"])
                 .build();
-            eject_btn.update_property(&[gtk::accessible::Property::Label(&format!(
-                "Eject {}",
-                dev.info.name
-            ))]);
+            eject_btn.update_property(&[gtk::accessible::Property::Label(&a11y_label)]);
 
             let callbacks = Rc::clone(&self.callbacks);
             let dev_clone = dev.clone();
@@ -476,7 +499,7 @@ fn query_fs_space(root: &gio::File) -> (Option<u64>, Option<u64>) {
 
 fn format_device_subtitle(info: &DeviceInfo) -> String {
     match info.kind {
-        DeviceKind::UsbCamera => "USB PTP · gphoto2".to_string(),
+        DeviceKind::UsbCamera => "USB PTP · libgphoto2".to_string(),
         DeviceKind::LocalFolder => info
             .root_path
             .as_ref()
