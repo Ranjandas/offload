@@ -1,0 +1,14 @@
+# Build outputs
+/target/
+/_build/
+/docs/book/
+
+# Workspace-local toolchains
+/.tools/
+/.venv/
+
+# Editor / OS
+.DS_Store
+*.swp
+*.swo
+*~

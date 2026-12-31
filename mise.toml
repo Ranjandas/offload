@@ -1,0 +1,21 @@
+[env]
+RUSTUP_HOME = "{{config_root}}/.tools/rustup"
+CARGO_HOME = "{{config_root}}/.tools/cargo"
+_.path = [
+  "{{config_root}}/.venv/bin",
+  "{{config_root}}/.tools/cargo/bin",
+]
+
+[tools]
+rust = { version = "stable", components = "rustfmt,clippy" }
+
+[tasks.setup-py-tools]
+description = "Install meson, ninja, and blueprint-compiler into workspace .venv"
+run = """
+uv venv --system-site-packages --python /usr/bin/python3 .venv
+uv pip install --python .venv/bin/python meson ninja
+"""
+
+[tasks.install-mdbook]
+description = "Install mdBook into workspace .tools/cargo/bin (needed for M5 docs)"
+run = "cargo install mdbook --locked"

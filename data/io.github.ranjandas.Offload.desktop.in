@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Offload
+Comment=Import photos and videos from cameras and SD cards
+Exec=offload
+Icon=@app_id@
+Terminal=false
+Type=Application
+Categories=Graphics;Photography;Utility;
+Keywords=photo;video;camera;import;raw;nef;raf;sd;gphoto2;
+StartupNotify=true

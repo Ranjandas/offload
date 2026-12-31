@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.ranjandas.Offload" path="/io/github/ranjandas/Offload/">
+    <key name="default-import-folder" type="s">
+      <default>''</default>
+      <summary>Default import destination folder</summary>
+      <description>Fallback destination directory when no per-camera preset matches.</description>
+    </key>
+    <key name="subfolder-template" type="s">
+      <default>'YYYY/MM/DD'</default>
+      <summary>Default subfolder naming template</summary>
+      <description>One of: none, YYYY/MM, YYYY/MM/DD, Camera/YYYY-MM.</description>
+    </key>
+    <key name="group-raw-jpeg" type="b">
+      <default>true</default>
+      <summary>Group RAW+JPEG pairs</summary>
+      <description>Display matching RAW and JPEG files in the same folder as a single tile and import them together.</description>
+    </key>
+    <key name="thumbnail-cache-limit-mb" type="u">
+      <default>256</default>
+      <summary>Thumbnail disk cache limit (MB)</summary>
+      <description>Maximum size in megabytes for cached thumbnail previews in XDG_CACHE_HOME/offload/thumbnails.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -1,0 +1,19 @@
+[package]
+name = "offload"
+description = "Minimalist GNOME photo and video import utility"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "offload"
+path = "src/main.rs"
+
+[dependencies]
+adw.workspace = true
+gtk.workspace = true
+offload-core.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

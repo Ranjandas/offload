@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@app_id@</id>
+  <name>Offload</name>
+  <summary>Import photos and videos from cameras and SD cards</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.ranjandas">
+    <name>Ranjandas</name>
+  </developer>
+  <description>
+    <p>
+      Offload is a minimalist, GNOME HIG-compliant desktop utility for importing
+      photos and videos from mounted SD cards and USB-connected cameras.
+    </p>
+    <p>
+      It stays fast and lightweight by extracting only embedded JPEG previews
+      from RAW files (never performing full RAW sensor decoding) and verifies
+      atomic copies with BLAKE3.
+    </p>
+  </description>
+  <launchable type="desktop-id">@app_id@.desktop</launchable>
+  <url type="homepage">https://github.com/Ranjandas/offload</url>
+  <url type="bugtracker">https://github.com/Ranjandas/offload/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="@version@" date="2026-12-31">
+      <description>
+        <p>Initial project bootstrap.</p>
+      </description>
+    </release>
+  </releases>
+</component>

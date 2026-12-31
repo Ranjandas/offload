@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Offload — Phase 0 GNOME HIG Interactive Mockup</title>
+<style>
+  /* ==========================================================================
+     GNOME Adwaita Design Tokens (Light & Dark)
+     ========================================================================== */
+  :root, [data-theme="light"] {
+    --window-bg: #fafafa;
+    --window-fg: #1e1e1e;
+    --view-bg: #ffffff;
+    --view-fg: #1e1e1e;
+    --sidebar-bg: #ebebeb;
+    --sidebar-backdrop: #f3f3f3;
+    --sidebar-fg: #1e1e1e;
+    --headerbar-bg: #fafafa;
+    --headerbar-border: rgba(0, 0, 0, 0.10);
+    --card-bg: #ffffff;
+    --card-fg: #1e1e1e;
+    --card-border: rgba(0, 0, 0, 0.08);
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+    --popover-bg: #ffffff;
+    --popover-border: rgba(0, 0, 0, 0.12);
+    --popover-shadow: 0 4px 16px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+    --dialog-bg: #fafafa;
+    --row-hover: rgba(0, 0, 0, 0.05);
+    --row-active: rgba(0, 0, 0, 0.09);
+    --row-selected: rgba(53, 132, 228, 0.14);
+    --muted-fg: rgba(30, 30, 30, 0.58);
+    --subtle-bg: rgba(0, 0, 0, 0.06);
+    --subtle-bg-hover: rgba(0, 0, 0, 0.10);
+    --border-color: rgba(0, 0, 0, 0.11);
+    --accent-bg: #3584e4;
+    --accent-bg-hover: #2875d4;
+    --accent-fg: #ffffff;
+    --accent-text: #1c71d8;
+    --destructive-bg: #e01b24;
+    --destructive-bg-hover: #c01c28;
+    --destructive-fg: #ffffff;
+    --destructive-text: #c01c28;
+    --warning-bg: #f6d32d;
+    --warning-banner-bg: #f9e38c;
+    --warning-banner-fg: #2e2600;
+    --error-banner-bg: #f8d2d4;
+    --error-banner-fg: #5c0c10;
+    --success-fg: #26a269;
+    --success-bg: rgba(38, 162, 105, 0.14);
+    --toast-bg: #2e2e32;
+    --toast-fg: #ffffff;
+    --switch-bg: rgba(0, 0, 0, 0.22);
+    --window-shadow: 0 14px 40px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.10);
+    --stage-bg: #dfe3e8;
+    --bar-bg: #f5f5f5;
+  }
+
+  [data-theme="dark"] {
+    --window-bg: #242424;
+    --window-fg: #ffffff;
+    --view-bg: #1e1e1e;
+    --view-fg: #ffffff;
+    --sidebar-bg: #2e2e2e;
+    --sidebar-backdrop: #282828;
+    --sidebar-fg: #ffffff;
+    --headerbar-bg: #242424;
+    --headerbar-border: rgba(255, 255, 255, 0.08);
+    --card-bg: #303030;
+    --card-fg: #ffffff;
+    --card-border: rgba(255, 255, 255, 0.08);
+    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+    --popover-bg: #363636;
+    --popover-border: rgba(255, 255, 255, 0.12);
+    --popover-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    --dialog-bg: #242424;
+    --row-hover: rgba(255, 255, 255, 0.06);
+    --row-active: rgba(255, 255, 255, 0.11);
+    --row-selected: rgba(53, 132, 228, 0.28);
+    --muted-fg: rgba(255, 255, 255, 0.60);
+    --subtle-bg: rgba(255, 255, 255, 0.09);
+    --subtle-bg-hover: rgba(255, 255, 255, 0.14);
+    --border-color: rgba(255, 255, 255, 0.10);
+    --accent-bg: #3584e4;
+    --accent-bg-hover: #4a93eb;
+    --accent-fg: #ffffff;
+    --accent-text: #78aeed;
+    --destructive-bg: #e01b24;
+    --destructive-bg-hover: #ed333b;
+    --destructive-fg: #ffffff;
+    --destructive-text: #ff7b63;
+    --warning-bg: #e5a50a;
+    --warning-banner-bg: #4d3e0d;
+    --warning-banner-fg: #f8e45c;
+    --error-banner-bg: #5a1c20;
+    --error-banner-fg: #ff9c9f;
+    --success-fg: #57e389;
+    --success-bg: rgba(87, 227, 137, 0.16);
+    --toast-bg: #141414;
+    --toast-fg: #ffffff;
+    --switch-bg: rgba(255, 255, 255, 0.22);
+    --window-shadow: 0 18px 50px rgba(0, 0, 0, 0.60), 0 0 0 1px rgba(255, 255, 255, 0.10);
+    --stage-bg: #121214;
+    --bar-bg: #2a2a2a;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Adwaita Sans", "Cantarell", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    background: var(--stage-bg);
+    color: var(--window-fg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 14px 18px 24px;
+    transition: background 0.2s ease;
+  }
+
+  /* ==========================================================================
+     Mockup Control Strip (Outside App Window)
+     ========================================================================== */
+  .mockup-controls {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--card-shadow);
+    font-size: 12.5px;
+  }
+
+  .mockup-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .mockup-badge {
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: var(--row-selected);
+    color: var(--accent-text);
+  }
+
+  .state-pills {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .state-pill {
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--window-fg);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .state-pill:hover {
+    background: var(--subtle-bg);
+  }
+
+  .state-pill.active {
+    background: var(--accent-bg);
+    color: var(--accent-fg);
+    border-color: transparent;
+  }
+
+  .mockup-controls-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--subtle-bg);
+    color: var(--window-fg);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .theme-toggle:hover {
+    background: var(--subtle-bg-hover);
+  }
+
+  /* ==========================================================================
+     AdwApplicationWindow Frame
+     ========================================================================== */
+  .app-window {
+    width: 100%;
+    max-width: 1180px;
+    height: 740px;
+    border-radius: 12px;
+    background: var(--window-bg);
+    box-shadow: var(--window-shadow);
+    overflow: hidden;
+    display: flex;
+    position: relative;
+  }
+
+  /* ==========================================================================
+     AdwNavigationSplitView — Sidebar
+     ========================================================================== */
+  .sidebar {
+    width: 256px;
+    min-width: 256px;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .headerbar {
+    height: 46px;
+    min-height: 46px;
+    padding: 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .sidebar .headerbar {
+    padding: 0 12px;
+  }
+
+  .app-title {
+    font-weight: 700;
+    font-size: 14.5px;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px 12px;
+  }
+
+  .sidebar-section-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted-fg);
+    padding: 12px 10px 6px;
+    letter-spacing: 0.01em;
+  }
+
+  .device-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.12s;
+    position: relative;
+  }
+
+  .device-row:hover {
+    background: var(--row-hover);
+  }
+
+  .device-row.active {
+    background: var(--row-selected);
+  }
+
+  .device-row.active .device-name {
+    color: var(--accent-text);
+  }
+
+  .device-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--subtle-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--window-fg);
+  }
+
+  .device-row.active .device-icon {
+    background: var(--accent-bg);
+    color: #fff;
+  }
+
+  .device-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .device-name {
+    font-weight: 600;
+    font-size: 13.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .device-sub {
+    font-size: 11.5px;
+    color: var(--muted-fg);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .capacity-bar {
+    height: 3px;
+    border-radius: 99px;
+    background: var(--subtle-bg-hover);
+    margin-top: 5px;
+    overflow: hidden;
+  }
+
+  .capacity-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent-bg);
+  }
+
+  .eject-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--muted-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s, background 0.12s;
+  }
+
+  .device-row:hover .eject-btn,
+  .device-row.active .eject-btn {
+    opacity: 1;
+  }
+
+  .eject-btn:hover {
+    background: var(--subtle-bg-hover);
+    color: var(--window-fg);
+  }
+
+  .sidebar-footer {
+    padding: 8px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  /* ==========================================================================
+     Buttons (Adwaita Style)
+     ========================================================================== */
+  .btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: none;
+    background: var(--subtle-bg);
+    color: var(--window-fg);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 0.12s, opacity 0.12s;
+    white-space: nowrap;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: var(--subtle-bg-hover);
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-flat {
+    background: transparent;
+  }
+
+  .btn-flat:hover:not(:disabled) {
+    background: var(--subtle-bg);
+  }
+
+  .btn-icon {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .btn-pill {
+    border-radius: 99px;
+    padding: 0 18px;
+    height: 36px;
+  }
+
+  .btn-suggested {
+    background: var(--accent-bg);
+    color: var(--accent-fg);
+  }
+
+  .btn-suggested:hover:not(:disabled) {
+    background: var(--accent-bg-hover);
+  }
+
+  .btn-destructive {
+    background: var(--destructive-bg);
+    color: var(--destructive-fg);
+  }
+
+  .btn-destructive:hover:not(:disabled) {
+    background: var(--destructive-bg-hover);
+  }
+
+  .linked {
+    display: inline-flex;
+  }
+
+  .linked .btn {
+    border-radius: 0;
+    border-right: 1px solid var(--border-color);
+  }
+
+  .linked .btn:first-child {
+    border-top-left-radius: 6px;
+    border-bottom-left-radius: 6px;
+  }
+
+  .linked .btn:last-child {
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    border-right: none;
+  }
+
+  .btn.toggled {
+    background: var(--row-selected);
+    color: var(--accent-text);
+  }
+
+  /* ==========================================================================
+     Main Content Area
+     ========================================================================== */
+  .content-pane {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--window-bg);
+    position: relative;
+  }
+
+  .content-header {
+    border-bottom: 1px solid var(--headerbar-border);
+    background: var(--headerbar-bg);
+    padding: 0 12px;
+  }
+
+  .header-left, .header-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .header-title-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    min-width: 0;
+  }
+
+  .header-title {
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 1.15;
+  }
+
+  .header-subtitle {
+    font-size: 11.5px;
+    color: var(--muted-fg);
+    line-height: 1.2;
+  }
+
+  .window-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 6px;
+  }
+
+  .win-close {
+    width: 24px;
+    height: 24px;
+    border-radius: 99px;
+    border: none;
+    background: var(--subtle-bg);
+    color: var(--window-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .win-close:hover {
+    background: var(--subtle-bg-hover);
+  }
+
+  /* ==========================================================================
+     AdwBanner (Errors & Warnings)
+     ========================================================================== */
+  .adw-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .adw-banner.visible {
+    display: flex;
+  }
+
+  .adw-banner.warning {
+    background: var(--warning-banner-bg);
+    color: var(--warning-banner-fg);
+  }
+
+  .adw-banner.error {
+    background: var(--error-banner-bg);
+    color: var(--error-banner-fg);
+  }
+
+  .banner-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .banner-btn {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 6px;
+    border: none;
+    background: rgba(0, 0, 0, 0.12);
+    color: inherit;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .banner-btn:hover {
+    background: rgba(0, 0, 0, 0.18);
+  }
+
+  /* ==========================================================================
+     Empty State (AdwStatusPage)
+     ========================================================================== */
+  .empty-state {
+    flex: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 36px;
+    gap: 12px;
+  }
+
+  .empty-state.visible {
+    display: flex;
+  }
+
+  .status-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    background: var(--subtle-bg);
+    color: var(--muted-fg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+  }
+
+  .status-title {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .status-desc {
+    font-size: 14px;
+    color: var(--muted-fg);
+    max-width: 360px;
+    margin: 0 0 8px;
+    line-height: 1.45;
+  }
+
+  /* ==========================================================================
+     Media Viewport (GtkGridView / List View)
+     ========================================================================== */
+  .media-viewport {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    background: var(--view-bg);
+  }
+
+  .media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 12px;
+  }
+
+  .media-card {
+    background: var(--card-bg);
+    border: 2px solid transparent;
+    border-radius: 10px;
+    padding: 6px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, transform 0.08s;
+    position: relative;
+    box-shadow: 0 0 0 1px var(--card-border);
+  }
+
+  .media-card:hover {
+    background: var(--row-hover);
+  }
+
+  .media-card.selected {
+    border-color: var(--accent-bg);
+    background: var(--row-selected);
+    box-shadow: none;
+  }
+
+  .media-card.failed {
+    border-color: var(--destructive-bg);
+  }
+
+  .thumb-wrap {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    border-radius: 7px;
+    overflow: hidden;
+    position: relative;
+    background: #1b1b1e;
+  }
+
+  .thumb-wrap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .check-circle {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    width: 22px;
+    height: 22px;
+    border-radius: 99px;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    background: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.12s, background 0.12s;
+  }
+
+  .media-card:hover .check-circle,
+  .media-card.selected .check-circle {
+    opacity: 1;
+  }
+
+  .media-card.selected .check-circle {
+    background: var(--accent-bg);
+    border-color: var(--accent-bg);
+  }
+
+  .type-badge {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(18, 18, 22, 0.78);
+    color: #ffffff;
+    backdrop-filter: blur(4px);
+  }
+
+  .type-badge.raw-jpg {
+    background: rgba(53, 132, 228, 0.90);
+  }
+
+  .type-badge.mov {
+    background: rgba(145, 65, 172, 0.90);
+  }
+
+  .imported-pill {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 99px;
+    background: rgba(20, 20, 22, 0.76);
+    color: #57e389;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .failed-pill {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 99px;
+    background: var(--destructive-bg);
+    color: #fff;
+  }
+
+  .card-info {
+    padding: 7px 3px 2px;
+  }
+
+  .card-filename {
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .card-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted-fg);
+    margin-top: 2px;
+  }
+
+  /* List View */
+  .media-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .list-header {
+    display: grid;
+    grid-template-columns: 32px 54px 1fr 90px 140px 84px 96px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted-fg);
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 4px;
+  }
+
+  .list-row {
+    display: grid;
+    grid-template-columns: 32px 54px 1fr 90px 140px 84px 96px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .list-row:hover {
+    background: var(--row-hover);
+  }
+
+  .list-row.selected {
+    background: var(--row-selected);
+  }
+
+  .list-thumb {
+    width: 48px;
+    height: 32px;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .list-thumb svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .list-badge {
+    display: inline-block;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--subtle-bg);
+    width: fit-content;
+  }
+
+  .list-badge.raw-jpg {
+    background: var(--row-selected);
+    color: var(--accent-text);
+  }
+
+  .list-status-imported {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--success-fg);
+  }
+
+  /* ==========================================================================
+     Bottom Action Bar (GtkActionBar)
+     ========================================================================== */
+  .action-bar {
+    min-height: 54px;
+    padding: 8px 14px;
+    background: var(--bar-bg);
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: relative;
+  }
+
+  .action-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .dest-btn {
+    max-width: 300px;
+    overflow: hidden;
+  }
+
+  .dest-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .dest-template-hint {
+    font-size: 12px;
+    color: var(--muted-fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .delete-indicator {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 99px;
+    background: rgba(224, 27, 36, 0.14);
+    color: var(--destructive-text);
+    display: none;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .delete-indicator.visible {
+    display: inline-flex;
+  }
+
+  .action-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Progress Mode in Bottom Action Bar */
+  .progress-bar-mode {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+  }
+
+  .progress-bar-mode.visible {
+    display: flex;
+  }
+
+  .progress-details {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .progress-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+
+  .progress-meta {
+    color: var(--muted-fg);
+    font-weight: 500;
+  }
+
+  .progress-track {
+    height: 6px;
+    border-radius: 99px;
+    background: var(--subtle-bg-hover);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 99px;
+    background: var(--accent-bg);
+    transition: width 0.18s linear;
+  }
+
+  /* ==========================================================================
+     Popovers
+     ========================================================================== */
+  .popover {
+    position: absolute;
+    bottom: 56px;
+    background: var(--popover-bg);
+    border: 1px solid var(--popover-border);
+    border-radius: 12px;
+    box-shadow: var(--popover-shadow);
+    padding: 8px;
+    z-index: 40;
+    display: none;
+    min-width: 260px;
+  }
+
+  .popover.visible {
+    display: block;
+  }
+
+  .popover-dest {
+    left: 14px;
+    width: 280px;
+  }
+
+  .popover-options {
+    left: 170px;
+    width: 310px;
+    padding: 12px;
+  }
+
+  .popover-menu {
+    top: 48px;
+    bottom: auto;
+    right: 44px;
+    width: 210px;
+  }
+
+  .pop-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  .pop-item:hover {
+    background: var(--row-hover);
+  }
+
+  .pop-item.active {
+    background: var(--row-selected);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+
+  .pop-sep {
+    height: 1px;
+    background: var(--border-color);
+    margin: 6px 0;
+  }
+
+  .pop-group-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted-fg);
+    margin: 0 0 6px;
+  }
+
+  .pop-select {
+    width: 100%;
+    height: 32px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--view-bg);
+    color: var(--window-fg);
+    padding: 0 8px;
+    font-family: inherit;
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+
+  .path-preview {
+    font-family: ui-monospace, "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: var(--muted-fg);
+    background: var(--subtle-bg);
+    padding: 5px 8px;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    word-break: break-all;
+  }
+
+  .pop-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 0;
+  }
+
+  .pop-row-sub {
+    font-size: 11.5px;
+    color: var(--muted-fg);
+  }
+
+  /* Adwaita Switch */
+  .adw-switch {
+    width: 42px;
+    height: 24px;
+    border-radius: 99px;
+    background: var(--switch-bg);
+    position: relative;
+    cursor: pointer;
+    border: none;
+    transition: background 0.16s;
+    flex-shrink: 0;
+  }
+
+  .adw-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 99px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    transition: transform 0.16s;
+  }
+
+  .adw-switch.on {
+    background: var(--accent-bg);
+  }
+
+  .adw-switch.on.destructive {
+    background: var(--destructive-bg);
+  }
+
+  .adw-switch.on::after {
+    transform: translateX(18px);
+  }
+
+  /* ==========================================================================
+     AdwToastOverlay
+     ========================================================================== */
+  .toast {
+    position: absolute;
+    bottom: 68px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    background: var(--toast-bg);
+    color: var(--toast-fg);
+    padding: 9px 14px;
+    border-radius: 99px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.30);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s, transform 0.18s;
+    z-index: 60;
+    white-space: nowrap;
+  }
+
+  .toast.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+  }
+
+  .toast-action {
+    border: none;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .toast-action:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  /* ==========================================================================
+     Modal Dialogs (AdwPreferencesDialog & Delete Confirmation)
+     ========================================================================== */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.42);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 80;
+    padding: 20px;
+  }
+
+  .modal-backdrop.visible {
+    display: flex;
+  }
+
+  .prefs-dialog {
+    width: 560px;
+    max-width: 100%;
+    max-height: 620px;
+    background: var(--dialog-bg);
+    border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.40), 0 0 0 1px var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .prefs-header {
+    height: 48px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .prefs-body {
+    padding: 18px 22px 24px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .pref-group-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin: 0 0 8px 4px;
+  }
+
+  .pref-box {
+    background: var(--card-bg);
+    border-radius: 10px;
+    border: 1px solid var(--card-border);
+    overflow: hidden;
+  }
+
+  .pref-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .pref-row:last-child {
+    border-bottom: none;
+  }
+
+  .pref-row-title {
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+
+  .pref-row-sub {
+    font-size: 12px;
+    color: var(--muted-fg);
+    margin-top: 2px;
+  }
+
+  /* Alert Dialog (AdwAlertDialog) */
+  .alert-dialog {
+    width: 390px;
+    max-width: 100%;
+    background: var(--dialog-bg);
+    border-radius: 14px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--border-color);
+    padding: 22px 22px 18px;
+    text-align: center;
+  }
+
+  .alert-title {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 8px;
+  }
+
+  .alert-body {
+    font-size: 13.5px;
+    color: var(--muted-fg);
+    line-height: 1.45;
+    margin: 0 0 18px;
+  }
+
+  .alert-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .alert-actions .btn {
+    height: 36px;
+  }
+
+  .kbd-hint {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted-fg);
+    text-align: center;
+  }
+
+  kbd {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+  }
+</style>
+</head>
+<body>
+
+  <!-- Top Mockup State Controls (Outside the GNOME App Window) -->
+  <div class="mockup-controls">
+    <div class="mockup-controls-left">
+      <span class="mockup-badge">Phase 0 Mockup · Offload</span>
+      <div class="state-pills" id="statePills">
+        <button class="state-pill active" data-state="loaded">Device Loaded</button>
+        <button class="state-pill" data-state="empty">Empty State</button>
+        <button class="state-pill" data-state="importing">Importing</button>
+        <button class="state-pill" data-state="gvfs-error">Error: Camera Busy</button>
+        <button class="state-pill" data-state="partial-error">Error: Partial Failure</button>
+        <button class="state-pill" data-state="prefs">Preferences</button>
+      </div>
+    </div>
+    <div class="mockup-controls-right">
+      <button class="theme-toggle" id="themeToggle" title="Toggle Adwaita Light / Dark">
+        <span id="themeIcon">🌙</span>
+        <span id="themeLabel">Dark Mode</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- AdwApplicationWindow -->
+  <div class="app-window" id="appWindow">
+
+    <!-- Sidebar (AdwNavigationSplitView sidebar) -->
+    <aside class="sidebar">
+      <div class="headerbar">
+        <div class="app-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+          Offload
+        </div>
+        <button class="btn btn-flat btn-icon" id="openFolderSidebarBtn" title="Open Folder…">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-scroll" id="sidebarList">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="sidebar-footer" style="font-size:11.5px; color:var(--muted-fg); display:flex; justify-content:space-between; align-items:center;">
+        <span>RSS ~64 MB</span>
+        <span>Embedded JPEGs</span>
+      </div>
+    </aside>
+
+    <!-- Content Pane -->
+    <main class="content-pane">
+      <!-- AdwHeaderBar -->
+      <header class="headerbar content-header">
+        <div class="header-left">
+          <div class="linked" id="viewToggleGroup">
+            <button class="btn btn-icon toggled" id="gridViewBtn" title="Grid View">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </button>
+            <button class="btn btn-icon" id="listViewBtn" title="List View">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+                <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+              </svg>
+            </button>
+          </div>
+          <button class="btn btn-flat" id="selectAllBtn" title="Select All / None (Ctrl+A)">Select All</button>
+        </div>
+
+        <div class="header-title-box">
+          <div class="header-title" id="headerTitle">NIKON_ZF</div>
+          <div class="header-subtitle" id="headerSubtitle">12 items · 3 already imported</div>
+        </div>
+
+        <div class="header-right">
+          <button class="btn" id="filterImportedBtn" title="Hide files already present in destination">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+            <span id="filterLabel">Hide Imported</span>
+          </button>
+          <button class="btn btn-flat btn-icon" id="menuBtn" title="Main Menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
+            </svg>
+          </button>
+          <div class="window-controls">
+            <button class="win-close" title="Close">×</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Menu Popover -->
+      <div class="popover popover-menu" id="mainMenuPopover">
+        <div class="pop-item" id="openPrefsMenuItem">
+          <span>Preferences</span>
+          <span style="font-size:11px; color:var(--muted-fg);">Ctrl+,</span>
+        </div>
+        <div class="pop-item" id="openFolderMenuItem">
+          <span>Open Folder…</span>
+          <span style="font-size:11px; color:var(--muted-fg);">Ctrl+O</span>
+        </div>
+        <div class="pop-sep"></div>
+        <div class="pop-item" id="aboutMenuItem">
+          <span>About Offload</span>
+        </div>
+      </div>
+
+      <!-- AdwBanner: Camera Busy / GVFS Lock -->
+      <div class="adw-banner warning" id="gvfsBanner">
+        <div class="banner-text">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span><strong>Nikon Zf</strong> is locked by another application (GVFS unmount failed). Close other apps and try again.</span>
+        </div>
+        <div class="banner-actions">
+          <button class="banner-btn" id="retryGvfsBtn">Retry</button>
+        </div>
+      </div>
+
+      <!-- AdwBanner: Partial Failure -->
+      <div class="adw-banner error" id="partialErrorBanner">
+        <div class="banner-text">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span><strong>2 of 12 files failed to import</strong> (I/O read error on SD card). Verified files were kept.</span>
+        </div>
+        <div class="banner-actions">
+          <button class="banner-btn" id="retryFailedBtn">Retry Failed (2)</button>
+          <button class="banner-btn" id="dismissErrorBtn">Dismiss</button>
+        </div>
+      </div>
+
+      <!-- Empty State (AdwStatusPage) -->
+      <section class="empty-state" id="emptyState">
+        <div class="status-icon">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+        </div>
+        <h2 class="status-title">No Camera or SD Card Connected</h2>
+        <p class="status-desc">Connect a camera via USB or insert an SD card to browse embedded previews and import photos.</p>
+        <button class="btn btn-pill" id="emptyOpenFolderBtn">Open Folder…</button>
+      </section>
+
+      <!-- Media Viewport -->
+      <section class="media-viewport" id="mediaViewport">
+        <!-- Rendered by JS -->
+      </section>
+
+      <!-- AdwToastOverlay -->
+      <div class="toast" id="toast">
+        <span id="toastText">Imported 9 files to ~/Pictures/ZF · 3 duplicates skipped</span>
+        <button class="toast-action" id="toastActionBtn">Open Folder</button>
+      </div>
+
+      <!-- Bottom Action Bar (GtkActionBar) -->
+      <footer class="action-bar" id="actionBar">
+        <!-- Normal Mode -->
+        <div class="action-bar-left" id="actionBarLeft">
+          <button class="btn dest-btn" id="destBtn" title="Choose destination folder or preset">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span class="dest-path" id="destPathLabel">~/Pictures/ZF</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <button class="btn" id="optionsBtn" title="Import options (subfolder template, duplicates, delete after import)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+              <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+              <line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+            </svg>
+            Options
+          </button>
+
+          <span class="dest-template-hint" id="templateHint">/2026/12/31 · Skip duplicates</span>
+
+          <span class="delete-indicator" id="deleteIndicator">
+            ⚠ Delete after import
+          </span>
+        </div>
+
+        <div class="action-bar-right" id="actionBarRight">
+          <button class="btn btn-suggested" id="importBtn">Import All (9)</button>
+        </div>
+
+        <!-- Importing Progress Mode -->
+        <div class="progress-bar-mode" id="progressBarMode">
+          <div class="progress-details">
+            <div class="progress-top">
+              <span id="progressFileLabel">Copying DSC_0412.NEF…</span>
+              <span class="progress-meta" id="progressStats">4 / 9 · 86 MB/s</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+          </div>
+          <button class="btn" id="cancelImportBtn">Cancel</button>
+        </div>
+
+        <!-- Destination Presets Popover -->
+        <div class="popover popover-dest" id="destPopover">
+          <div class="pop-group-label" style="padding: 4px 10px 2px;">Quick Presets</div>
+          <div class="pop-item active" data-dest="~/Pictures/ZF">
+            <span>~/Pictures/ZF</span>
+            <span style="font-size:11px; color:var(--muted-fg);">Nikon Zf</span>
+          </div>
+          <div class="pop-item" data-dest="~/Pictures/X-T4">
+            <span>~/Pictures/X-T4</span>
+            <span style="font-size:11px; color:var(--muted-fg);">Fujifilm X-T4</span>
+          </div>
+          <div class="pop-item" data-dest="~/Pictures">
+            <span>~/Pictures</span>
+            <span style="font-size:11px; color:var(--muted-fg);">Default</span>
+          </div>
+          <div class="pop-sep"></div>
+          <div class="pop-item" data-dest="custom">
+            <span>Choose Folder…</span>
+          </div>
+        </div>
+
+        <!-- Import Options Popover -->
+        <div class="popover popover-options" id="optionsPopover">
+          <div class="pop-group-label">Subfolder Template</div>
+          <select class="pop-select" id="templateSelect">
+            <option value="none">None (flat folder)</option>
+            <option value="YYYY/MM">YYYY/MM</option>
+            <option value="YYYY/MM/DD" selected>YYYY/MM/DD</option>
+            <option value="Camera/YYYY-MM">Camera/YYYY-MM</option>
+          </select>
+          <div class="path-preview" id="pathPreview">~/Pictures/ZF/2026/12/31/DSC_0401.NEF</div>
+
+          <div class="pop-group-label">Duplicate Handling</div>
+          <select class="pop-select" id="dupeSelect">
+            <option value="skip" selected>Skip existing (verify size + BLAKE3)</option>
+            <option value="rename">Rename new file (_1, _2…)</option>
+          </select>
+
+          <div class="pop-sep" style="margin: 10px 0;"></div>
+
+          <div class="pop-row">
+            <div>
+              <div style="font-weight:600; font-size:13px;">Delete after import</div>
+              <div class="pop-row-sub">Resets to OFF each session · verifies BLAKE3</div>
+            </div>
+            <button class="adw-switch destructive" id="deleteSwitch" role="switch" aria-checked="false"></button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Preferences Dialog (AdwPreferencesDialog) -->
+    <div class="modal-backdrop" id="prefsModal">
+      <div class="prefs-dialog">
+        <div class="prefs-header">
+          <div style="width:28px;"></div>
+          <div style="font-weight:700; font-size:15px;">Preferences</div>
+          <button class="win-close" id="closePrefsBtn" title="Close Preferences">×</button>
+        </div>
+        <div class="prefs-body">
+          <div>
+            <h3 class="pref-group-title">Import Defaults</h3>
+            <div class="pref-box">
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Default Import Folder</div>
+                  <div class="pref-row-sub">Used when no per-camera preset matches</div>
+                </div>
+                <button class="btn">~/Pictures</button>
+              </div>
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Default Subfolder Template</div>
+                  <div class="pref-row-sub">Uses EXIF DateTimeOriginal (fallback to mtime)</div>
+                </div>
+                <select class="pop-select" style="width:145px; margin:0;" id="prefTemplateSelect">
+                  <option value="none">None</option>
+                  <option value="YYYY/MM">YYYY/MM</option>
+                  <option value="YYYY/MM/DD" selected>YYYY/MM/DD</option>
+                  <option value="Camera/YYYY-MM">Camera/YYYY-MM</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="pref-group-title">Per-Camera Presets</h3>
+            <div class="pref-box">
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Nikon Zf</div>
+                  <div class="pref-row-sub">Matches USB model "Nikon Zf" or label "NIKON_ZF" → ~/Pictures/ZF</div>
+                </div>
+                <button class="btn btn-flat">Edit</button>
+              </div>
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Fujifilm X-T4</div>
+                  <div class="pref-row-sub">Matches USB model "Fujifilm X-T4" or label "XT4_CARD" → ~/Pictures/X-T4</div>
+                </div>
+                <button class="btn btn-flat">Edit</button>
+              </div>
+              <div class="pref-row" style="justify-content:center;">
+                <button class="btn btn-flat" style="color:var(--accent-text);">+ Add Camera Preset</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="pref-group-title">Browsing &amp; Display</h3>
+            <div class="pref-box">
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Group RAW + JPEG Pairs</div>
+                  <div class="pref-row-sub">Combine matching stems into one tile and import/delete as a unit</div>
+                </div>
+                <button class="adw-switch on" id="prefGroupRawSwitch" role="switch" aria-checked="true"></button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="pref-group-title">Thumbnail Cache</h3>
+            <div class="pref-box">
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Disk Cache Limit</div>
+                  <div class="pref-row-sub">Stored in ~/.cache/offload/thumbnails (LRU eviction)</div>
+                </div>
+                <select class="pop-select" style="width:110px; margin:0;">
+                  <option>128 MB</option>
+                  <option selected>256 MB</option>
+                  <option>512 MB</option>
+                  <option>1 GB</option>
+                </select>
+              </div>
+              <div class="pref-row">
+                <div>
+                  <div class="pref-row-title">Cached Previews</div>
+                  <div class="pref-row-sub" id="cacheSizeSub">48.2 MB used across 412 thumbnails</div>
+                </div>
+                <button class="btn" id="clearCacheBtn">Clear Cache</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete-After-Import Confirmation Dialog (AdwAlertDialog) -->
+    <div class="modal-backdrop" id="deleteConfirmModal">
+      <div class="alert-dialog">
+        <h3 class="alert-title">Delete Files After Import?</h3>
+        <p class="alert-body" id="deleteConfirmBody">
+          Offload will copy and BLAKE3-verify 9 items to <strong>~/Pictures/ZF</strong>, then permanently delete the verified originals from <strong>NIKON_ZF</strong>. This cannot be undone.
+        </p>
+        <div class="alert-actions">
+          <button class="btn" id="cancelDeleteConfirmBtn">Cancel</button>
+          <button class="btn btn-destructive" id="confirmDeleteImportBtn">Import &amp; Delete</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="kbd-hint">
+    Try clicking devices, selecting photos (<kbd>Click</kbd> / <kbd>Ctrl+A</kbd> / <kbd>Space</kbd>), toggling <strong>Grid/List</strong>, <strong>Hide Imported</strong>, <strong>Options</strong>, <strong>Import</strong> (<kbd>Ctrl+I</kbd>), or <strong>Preferences</strong> (<kbd>Ctrl+,</kbd>).
+  </div>
+
+<script>
+  // ==========================================================================
+  // Mockup Data & Procedural Photographic Thumbnails
+  // ==========================================================================
+  const DEVICES = [
+    {
+      id: "sd-zf",
+      group: "Removable Storage",
+      name: "NIKON_ZF",
+      model: "Nikon Zf",
+      subtitle: "42.8 GB / 128 GB · DCIM/",
+      capacityPct: 33,
+      kind: "sd",
+      presetDest: "~/Pictures/ZF",
+      items: [
+        { id: "n1", stem: "DSC_0401", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 07:14", sizeMB: 34.2, rawMB: 25.8, jpgMB: 8.4, imported: true,  palette: ["#1e3c72","#2a5298","#f6b93b","#e55039"] },
+        { id: "n2", stem: "DSC_0402", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 07:18", sizeMB: 33.6, rawMB: 25.1, jpgMB: 8.5, imported: true,  palette: ["#0f2027","#203a43","#2c5364","#d4a373"] },
+        { id: "n3", stem: "DSC_0403", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 07:22", sizeMB: 35.1, rawMB: 26.4, jpgMB: 8.7, imported: true,  palette: ["#373b44","#4286f4","#f7971e","#ffd200"] },
+        { id: "n4", stem: "DSC_0404", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 08:05", sizeMB: 34.8, rawMB: 26.0, jpgMB: 8.8, imported: false, palette: ["#134e5e","#71b280","#a8e063","#2c3e50"] },
+        { id: "n5", stem: "DSC_0405", raw: ".NEF", jpg: null,   type: "RAW",     date: "2026-12-31 08:19", sizeMB: 26.3, rawMB: 26.3, jpgMB: 0,   imported: false, palette: ["#232526","#414345","#e67e22","#f1c40f"] },
+        { id: "n6", stem: "DSC_0406", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 09:02", sizeMB: 36.0, rawMB: 27.1, jpgMB: 8.9, imported: false, palette: ["#1d2b64","#f8cdda","#6a82fb","#2c3e50"] },
+        { id: "n7", stem: "DSC_0407", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 09:44", sizeMB: 32.9, rawMB: 24.8, jpgMB: 8.1, imported: false, palette: ["#3a1c71","#d76d77","#ffaf7b","#1a1a2e"] },
+        { id: "n8", stem: "DSC_0408", raw: null,   jpg: ".JPG", type: "JPG",     date: "2026-12-31 10:11", sizeMB: 7.8,  rawMB: 0,    jpgMB: 7.8, imported: false, palette: ["#2c3e50","#4ca1af","#c4e0e5","#1b2631"] },
+        { id: "n9", stem: "DSC_0409", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 11:30", sizeMB: 35.4, rawMB: 26.6, jpgMB: 8.8, imported: false, palette: ["#16222a","#3a6073","#e74c3c","#f39c12"] },
+        { id: "n10",stem: "DSC_0410", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 12:04", sizeMB: 34.0, rawMB: 25.5, jpgMB: 8.5, imported: false, palette: ["#0b486b","#f56217","#f7b733","#1e272e"] },
+        { id: "n11",stem: "DSC_0411", raw: null,   jpg: null,   type: "MOV",     date: "2026-12-31 12:15", sizeMB: 184.0,rawMB: 0,    jpgMB: 0,   imported: false, duration: "0:24", palette: ["#141e30","#243b55","#4b6cb7","#182848"] },
+        { id: "n12",stem: "DSC_0412", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 16:40", sizeMB: 35.9, rawMB: 27.0, jpgMB: 8.9, imported: false, palette: ["#2b5876","#4e4376","#f857a6","#ff5858"] },
+      ]
+    },
+    {
+      id: "sd-xt4",
+      group: "Removable Storage",
+      name: "XT4_CARD",
+      model: "Fujifilm X-T4",
+      subtitle: "18.2 GB / 64 GB · DCIM/",
+      capacityPct: 28,
+      kind: "sd",
+      presetDest: "~/Pictures/X-T4",
+      items: [
+        { id: "f1", stem: "DSCF2011", raw: ".RAF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-30 17:08", sizeMB: 41.2, rawMB: 31.4, jpgMB: 9.8, imported: true,  palette: ["#283c86","#45a247","#f7b733","#1f1c2c"] },
+        { id: "f2", stem: "DSCF2012", raw: ".RAF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-30 17:12", sizeMB: 40.8, rawMB: 31.0, jpgMB: 9.8, imported: false, palette: ["#3e5151","#decba4","#2c3e50","#1e272e"] },
+        { id: "f3", stem: "DSCF2013", raw: ".RAF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-30 17:25", sizeMB: 42.1, rawMB: 32.0, jpgMB: 10.1,imported: false, palette: ["#4b79a1","#283e51","#e55d87","#5fc3e4"] },
+        { id: "f4", stem: "DSCF2014", raw: ".RAF", jpg: null,   type: "RAW",     date: "2026-12-30 18:01", sizeMB: 31.7, rawMB: 31.7, jpgMB: 0,   imported: false, palette: ["#1f4037","#99f2c8","#2c3e50","#16222a"] },
+        { id: "f5", stem: "DSCF2015", raw: ".RAF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-30 18:19", sizeMB: 39.9, rawMB: 30.5, jpgMB: 9.4, imported: false, palette: ["#2c3e50","#fd746c","#ff9068","#1e272e"] },
+        { id: "f6", stem: "DSCF2016", raw: null,   jpg: null,   type: "MOV",     date: "2026-12-30 18:30", sizeMB: 212.5,rawMB: 0,    jpgMB: 0,   imported: false, duration: "0:38", palette: ["#0f0c29","#302b63","#24243e","#485563"] },
+      ]
+    },
+    {
+      id: "usb-zf",
+      group: "Cameras (USB)",
+      name: "Nikon Zf",
+      model: "Nikon Zf",
+      subtitle: "USB PTP · gphoto2",
+      kind: "camera",
+      presetDest: "~/Pictures/ZF",
+      items: [
+        { id: "u1", stem: "DSC_0415", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 17:42", sizeMB: 34.5, rawMB: 26.1, jpgMB: 8.4, imported: false, palette: ["#1a2a6c","#b21f1f","#fdbb2d","#141e30"] },
+        { id: "u2", stem: "DSC_0416", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 17:44", sizeMB: 35.0, rawMB: 26.3, jpgMB: 8.7, imported: false, palette: ["#000428","#004e92","#4ca1af","#1c2833"] },
+        { id: "u3", stem: "DSC_0417", raw: ".NEF", jpg: null,   type: "RAW",     date: "2026-12-31 17:49", sizeMB: 26.0, rawMB: 26.0, jpgMB: 0,   imported: false, palette: ["#360033","#0b8793","#f2994a","#1e272e"] },
+        { id: "u4", stem: "DSC_0418", raw: ".NEF", jpg: ".JPG", type: "RAW+JPG", date: "2026-12-31 17:55", sizeMB: 33.8, rawMB: 25.4, jpgMB: 8.4, imported: false, palette: ["#232526","#414345","#f39c12","#d35400"] },
+      ]
+    }
+  ];
+
+  // ==========================================================================
+  // Application State
+  // ==========================================================================
+  const state = {
+    mode: "loaded",        // loaded | empty | importing | gvfs-error | partial-error | prefs
+    activeDeviceId: "sd-zf",
+    view: "grid",          // grid | list
+    hideImported: false,
+    groupRawJpg: true,
+    selectedIds: new Set(),
+    failedIds: new Set(),
+    dest: "~/Pictures/ZF",
+    template: "YYYY/MM/DD",
+    dupeMode: "skip",
+    deleteAfter: false,
+    importTimer: null,
+  };
+
+  // ==========================================================================
+  // Helpers
+  // ==========================================================================
+  function getActiveDevice() {
+    return DEVICES.find(d => d.id === state.activeDeviceId);
+  }
+
+  function getDisplayedItems() {
+    const dev = getActiveDevice();
+    if (!dev) return [];
+    let list = [];
+    for (const item of dev.items) {
+      if (state.groupRawJpg || item.type !== "RAW+JPG") {
+        list.push({
+          id: item.id,
+          name: item.type === "RAW+JPG" ? `${item.stem}${item.raw} + ${item.jpg}` :
+                item.type === "RAW" ? `${item.stem}${item.raw}` :
+                item.type === "JPG" ? `${item.stem}${item.jpg}` :
+                `${item.stem}.MOV`,
+          shortName: item.type === "MOV" ? `${item.stem}.MOV` : item.stem,
+          type: item.type,
+          date: item.date,
+          sizeMB: item.sizeMB,
+          imported: item.imported,
+          duration: item.duration,
+          palette: item.palette,
+        });
+      } else {
+        // Ungrouped: split RAW+JPG into two separate tiles
+        list.push({
+          id: item.id + "_raw",
+          name: `${item.stem}${item.raw}`,
+          shortName: `${item.stem}${item.raw}`,
+          type: "RAW",
+          date: item.date,
+          sizeMB: item.rawMB,
+          imported: item.imported,
+          palette: item.palette,
+        });
+        list.push({
+          id: item.id + "_jpg",
+          name: `${item.stem}${item.jpg}`,
+          shortName: `${item.stem}${item.jpg}`,
+          type: "JPG",
+          date: item.date,
+          sizeMB: item.jpgMB,
+          imported: item.imported,
+          palette: item.palette,
+        });
+      }
+    }
+    if (state.hideImported) {
+      list = list.filter(i => !i.imported);
+    }
+    return list;
+  }
+
+  function makeThumbSVG(item, seed) {
+    const [c1, c2, c3, c4] = item.palette;
+    const sunX = 28 + ((seed * 37) % 100);
+    const sunY = 24 + ((seed * 19) % 30);
+    const ridge1 = 58 + ((seed * 13) % 18);
+    const ridge2 = 72 + ((seed * 23) % 16);
+    const isVideo = item.type === "MOV";
+    return `
+      <svg viewBox="0 0 180 120" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="g_${item.id}" x1="0" y1="0" x2="0.8" y2="1">
+            <stop offset="0%" stop-color="${c1}"/>
+            <stop offset="55%" stop-color="${c2}"/>
+            <stop offset="100%" stop-color="${c3}"/>
+          </linearGradient>
+        </defs>
+        <rect width="180" height="120" fill="url(#g_${item.id})"/>
+        <circle cx="${sunX}" cy="${sunY}" r="${12 + (seed % 7)}" fill="${c3}" opacity="0.72"/>
+        <path d="M0 ${ridge1} Q 45 ${ridge1 - 24} 95 ${ridge1 - 4} T 180 ${ridge1 - 10} L180 120 L0 120 Z" fill="${c4}" opacity="0.55"/>
+        <path d="M0 ${ridge2} Q 60 ${ridge2 - 18} 120 ${ridge2 + 4} T 180 ${ridge2 - 8} L180 120 L0 120 Z" fill="${c4}" opacity="0.88"/>
+        ${isVideo ? `
+          <circle cx="90" cy="60" r="18" fill="rgba(0,0,0,0.55)"/>
+          <polygon points="85,51 101,60 85,69" fill="#ffffff"/>
+          <rect x="8" y="96" width="38" height="16" rx="4" fill="rgba(0,0,0,0.72)"/>
+          <text x="27" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" font-family="sans-serif">${item.duration}</text>
+        ` : ""}
+      </svg>
+    `;
+  }
+
+  function showToast(msg, withAction = true) {
+    const t = document.getElementById("toast");
+    document.getElementById("toastText").textContent = msg;
+    document.getElementById("toastActionBtn").style.display = withAction ? "inline-block" : "none";
+    t.classList.add("visible");
+    clearTimeout(t._hideTimer);
+    t._hideTimer = setTimeout(() => t.classList.remove("visible"), 4200);
+  }
+
+  function closePopovers() {
+    document.querySelectorAll(".popover").forEach(p => p.classList.remove("visible"));
+  }
+
+  function updatePathPreview() {
+    const dev = getActiveDevice();
+    const camSlug = dev ? dev.model.replace(/\s+/g, "_") : "Camera";
+    let sub = "";
+    if (state.template === "YYYY/MM") sub = "/2026/12";
+    else if (state.template === "YYYY/MM/DD") sub = "/2026/12/31";
+    else if (state.template === "Camera/YYYY-MM") sub = `/${camSlug}/2026-12`;
+    document.getElementById("pathPreview").textContent = `${state.dest}${sub}/DSC_0404.NEF`;
+    const dupeLabel = state.dupeMode === "skip" ? "Skip duplicates" : "Rename duplicates";
+    document.getElementById("templateHint").textContent = `${sub || "Flat folder"} · ${dupeLabel}`;
+    document.getElementById("destPathLabel").textContent = state.dest;
+  }
+
+  // ==========================================================================
+  // Render Functions
+  // ==========================================================================
+  function renderSidebar() {
+    const container = document.getElementById("sidebarList");
+    if (state.mode === "empty") {
+      container.innerHTML = `
+        <div style="padding: 28px 14px; text-align:center; color:var(--muted-fg); font-size:12.5px;">
+          No devices connected
+        </div>`;
+      return;
+    }
+
+    const groups = ["Cameras (USB)", "Removable Storage"];
+    let html = "";
+    for (const g of groups) {
+      const devs = DEVICES.filter(d => d.group === g);
+      if (!devs.length) continue;
+      html += `<div class="sidebar-section-label">${g}</div>`;
+      for (const d of devs) {
+        const active = d.id === state.activeDeviceId ? "active" : "";
+        const icon = d.kind === "camera"
+          ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
+          : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><line x1="9" y1="7" x2="9" y2="11"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="15" y1="7" x2="15" y2="11"/></svg>`;
+        html += `
+          <div class="device-row ${active}" data-device="${d.id}">
+            <div class="device-icon">${icon}</div>
+            <div class="device-meta">
+              <div class="device-name">${d.name}</div>
+              <div class="device-sub">${d.subtitle}</div>
+              ${d.kind === "sd" ? `<div class="capacity-bar"><div class="capacity-fill" style="width:${d.capacityPct}%"></div></div>` : ""}
+            </div>
+            ${d.kind === "sd" ? `<button class="eject-btn" title="Safely Eject" data-eject="${d.id}">⏏</button>` : ""}
+          </div>
+        `;
+      }
+    }
+    container.innerHTML = html;
+
+    container.querySelectorAll(".device-row").forEach(row => {
+      row.addEventListener("click", (e) => {
+        if (e.target.closest(".eject-btn")) {
+          showToast(`Safely ejected ${row.querySelector(".device-name").textContent}`, false);
+          return;
+        }
+        const id = row.dataset.device;
+        state.activeDeviceId = id;
+        const dev = getActiveDevice();
+        state.selectedIds.clear();
+        state.failedIds.clear();
+        // Auto-apply per-camera preset & reset Delete after import to OFF
+        state.dest = dev.presetDest;
+        state.deleteAfter = false;
+        syncDeleteSwitch();
+        if (state.mode === "gvfs-error" && id !== "usb-zf") setMode("loaded");
+        else if (state.mode === "partial-error") setMode("loaded");
+        else renderAll();
+        showToast(`Preset applied: ${dev.model} → ${dev.presetDest}`, false);
+      });
+    });
+  }
+
+  function renderMedia() {
+    const viewport = document.getElementById("mediaViewport");
+    const empty = document.getElementById("emptyState");
+    const actionBar = document.getElementById("actionBar");
+
+    if (state.mode === "empty") {
+      empty.classList.add("visible");
+      viewport.style.display = "none";
+      actionBar.style.display = "none";
+      document.getElementById("headerTitle").textContent = "Offload";
+      document.getElementById("headerSubtitle").textContent = "No device selected";
+      return;
+    }
+
+    empty.classList.remove("visible");
+    viewport.style.display = "block";
+    actionBar.style.display = "flex";
+
+    const dev = getActiveDevice();
+    const items = getDisplayedItems();
+    const totalCount = dev.items.length;
+    const importedCount = dev.items.filter(i => i.imported).length;
+
+    document.getElementById("headerTitle").textContent = dev.name;
+    document.getElementById("headerSubtitle").textContent =
+      state.selectedIds.size > 0
+        ? `${state.selectedIds.size} selected · ${items.length} shown`
+        : `${items.length} items · ${importedCount} already imported`;
+
+    const selectAllBtn = document.getElementById("selectAllBtn");
+    selectAllBtn.textContent = state.selectedIds.size === items.length && items.length > 0 ? "Select None" : "Select All";
+
+    const filterBtn = document.getElementById("filterImportedBtn");
+    filterBtn.classList.toggle("toggled", state.hideImported);
+    document.getElementById("filterLabel").textContent = state.hideImported ? "Showing New Only" : "Hide Imported";
+
+    if (state.view === "grid") {
+      let html = `<div class="media-grid">`;
+      items.forEach((item, idx) => {
+        const sel = state.selectedIds.has(item.id) ? "selected" : "";
+        const fail = state.failedIds.has(item.id) ? "failed" : "";
+        const badgeCls = item.type === "RAW+JPG" ? "raw-jpg" : item.type === "MOV" ? "mov" : "";
+        html += `
+          <div class="media-card ${sel} ${fail}" data-id="${item.id}">
+            <div class="thumb-wrap">
+              ${makeThumbSVG(item, idx + 3)}
+              <div class="check-circle">${sel ? "✓" : ""}</div>
+              ${fail ? `<span class="failed-pill">Failed</span>` :
+                item.imported ? `<span class="imported-pill">✓ Imported</span>` : ""}
+              <span class="type-badge ${badgeCls}">${item.type}</span>
+            </div>
+            <div class="card-info">
+              <div class="card-filename" title="${item.name}">${item.shortName}</div>
+              <div class="card-meta">
+                <span>${item.date.slice(5)}</span>
+                <span>${item.sizeMB.toFixed(1)} MB</span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+      viewport.innerHTML = html;
+    } else {
+      let html = `
+        <div class="media-list">
+          <div class="list-header">
+            <span></span><span>Preview</span><span>Filename</span><span>Format</span><span>Captured</span><span>Size</span><span>Status</span>
+          </div>`;
+      items.forEach((item, idx) => {
+        const sel = state.selectedIds.has(item.id) ? "selected" : "";
+        const badgeCls = item.type === "RAW+JPG" ? "raw-jpg" : "";
+        html += `
+          <div class="list-row ${sel}" data-id="${item.id}">
+            <input type="checkbox" ${sel ? "checked" : ""} style="pointer-events:none; accent-color:var(--accent-bg);" />
+            <div class="list-thumb">${makeThumbSVG(item, idx + 3)}</div>
+            <div style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.name}</div>
+            <div><span class="list-badge ${badgeCls}">${item.type}</span></div>
+            <div style="color:var(--muted-fg); font-size:12px;">${item.date}</div>
+            <div style="color:var(--muted-fg); font-size:12px;">${item.sizeMB.toFixed(1)} MB</div>
+            <div>${state.failedIds.has(item.id) ? `<span style="color:var(--destructive-text); font-weight:600;">Failed</span>` :
+                  item.imported ? `<span class="list-status-imported">✓ Imported</span>` : `<span style="color:var(--muted-fg); font-size:12px;">New</span>`}</div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+      viewport.innerHTML = html;
+    }
+
+    viewport.querySelectorAll("[data-id]").forEach(el => {
+      el.addEventListener("click", () => {
+        const id = el.dataset.id;
+        if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+        else state.selectedIds.add(id);
+        renderMedia();
+        renderActionBar();
+      });
+    });
+
+    renderActionBar();
+  }
+
+  function renderActionBar() {
+    const items = getDisplayedItems();
+    const newItems = items.filter(i => !i.imported);
+    const importBtn = document.getElementById("importBtn");
+
+    if (state.selectedIds.size > 0) {
+      importBtn.textContent = `Import Selected (${state.selectedIds.size})`;
+      importBtn.disabled = false;
+    } else {
+      const count = state.dupeMode === "skip" ? newItems.length : items.length;
+      importBtn.textContent = `Import All (${count})`;
+      importBtn.disabled = count === 0;
+    }
+
+    const importing = state.mode === "importing";
+    document.getElementById("actionBarLeft").style.display = importing ? "none" : "flex";
+    document.getElementById("actionBarRight").style.display = importing ? "none" : "flex";
+    document.getElementById("progressBarMode").classList.toggle("visible", importing);
+
+    updatePathPreview();
+  }
+
+  function syncDeleteSwitch() {
+    const sw = document.getElementById("deleteSwitch");
+    sw.classList.toggle("on", state.deleteAfter);
+    sw.setAttribute("aria-checked", String(state.deleteAfter));
+    document.getElementById("deleteIndicator").classList.toggle("visible", state.deleteAfter);
+  }
+
+  function renderBanners() {
+    document.getElementById("gvfsBanner").classList.toggle("visible", state.mode === "gvfs-error");
+    document.getElementById("partialErrorBanner").classList.toggle("visible", state.mode === "partial-error");
+    document.getElementById("prefsModal").classList.toggle("visible", state.mode === "prefs");
+  }
+
+  function renderAll() {
+    renderSidebar();
+    renderBanners();
+    renderMedia();
+  }
+
+  // ==========================================================================
+  // Mode Switching & Simulated Import
+  // ==========================================================================
+  function stopImportSimulation() {
+    clearInterval(state.importTimer);
+    state.importTimer = null;
+  }
+
+  function startImportSimulation() {
+    stopImportSimulation();
+    state.mode = "importing";
+    syncStatePills();
+    renderBanners();
+    renderActionBar();
+
+    const items = getDisplayedItems();
+    const targets = state.selectedIds.size > 0
+      ? items.filter(i => state.selectedIds.has(i.id))
+      : items.filter(i => !i.imported);
+    const total = Math.max(targets.length, 1);
+    let done = 0;
+
+    const fill = document.getElementById("progressFill");
+    const fileLabel = document.getElementById("progressFileLabel");
+    const stats = document.getElementById("progressStats");
+
+    function step() {
+      const current = targets[Math.min(done, targets.length - 1)] || { shortName: "DSC_0404.NEF" };
+      const pct = Math.round((done / total) * 100);
+      fill.style.width = `${pct}%`;
+      const actionVerb = state.deleteAfter ? "Verifying & moving" : "Copying";
+      fileLabel.textContent = `${actionVerb} ${current.shortName}…`;
+      const speed = 78 + (done * 7) % 19;
+      stats.textContent = `${done} / ${total} · ${speed} MB/s`;
+
+      if (done >= total) {
+        stopImportSimulation();
+        // Mark imported
+        const dev = getActiveDevice();
+        dev.items.forEach(it => {
+          if (state.selectedIds.size === 0 || state.selectedIds.has(it.id)) {
+            it.imported = true;
+          }
+        });
+        state.selectedIds.clear();
+        state.mode = "loaded";
+        syncStatePills();
+        renderAll();
+        const extra = state.deleteAfter ? " · verified originals deleted" : " · 3 duplicates skipped";
+        showToast(`Imported ${total} items to ${state.dest}${extra}`);
+      }
+      done++;
+    }
+
+    step();
+    state.importTimer = setInterval(step, 380);
+  }
+
+  function syncStatePills() {
+    document.querySelectorAll(".state-pill").forEach(p => {
+      p.classList.toggle("active", p.dataset.state === state.mode);
+    });
+  }
+
+  function setMode(mode) {
+    stopImportSimulation();
+    closePopovers();
+    state.mode = mode;
+    state.failedIds.clear();
+
+    if (mode === "gvfs-error") {
+      state.activeDeviceId = "usb-zf";
+      state.dest = "~/Pictures/ZF";
+    } else if (mode === "partial-error") {
+      state.activeDeviceId = "sd-zf";
+      state.failedIds.add("n6");
+      state.failedIds.add("n9");
+    } else if (mode === "importing") {
+      syncStatePills();
+      startImportSimulation();
+      return;
+    }
+    syncStatePills();
+    renderAll();
+  }
+
+  // ==========================================================================
+  // Event Wiring
+  // ==========================================================================
+  document.querySelectorAll(".state-pill").forEach(btn => {
+    btn.addEventListener("click", () => setMode(btn.dataset.state));
+  });
+
+  document.getElementById("themeToggle").addEventListener("click", () => {
+    const html = document.documentElement;
+    const isDark = html.dataset.theme === "dark";
+    html.dataset.theme = isDark ? "light" : "dark";
+    document.getElementById("themeIcon").textContent = isDark ? "🌙" : "☀️";
+    document.getElementById("themeLabel").textContent = isDark ? "Dark Mode" : "Light Mode";
+  });
+
+  document.getElementById("gridViewBtn").addEventListener("click", () => {
+    state.view = "grid";
+    document.getElementById("gridViewBtn").classList.add("toggled");
+    document.getElementById("listViewBtn").classList.remove("toggled");
+    renderMedia();
+  });
+
+  document.getElementById("listViewBtn").addEventListener("click", () => {
+    state.view = "list";
+    document.getElementById("listViewBtn").classList.add("toggled");
+    document.getElementById("gridViewBtn").classList.remove("toggled");
+    renderMedia();
+  });
+
+  document.getElementById("selectAllBtn").addEventListener("click", () => {
+    const items = getDisplayedItems();
+    if (state.selectedIds.size === items.length) state.selectedIds.clear();
+    else items.forEach(i => state.selectedIds.add(i.id));
+    renderMedia();
+  });
+
+  document.getElementById("filterImportedBtn").addEventListener("click", () => {
+    state.hideImported = !state.hideImported;
+    renderMedia();
+  });
+
+  // Popovers
+  document.getElementById("destBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById("destPopover");
+    const wasOpen = pop.classList.contains("visible");
+    closePopovers();
+    if (!wasOpen) pop.classList.add("visible");
+  });
+
+  document.querySelectorAll("#destPopover .pop-item").forEach(item => {
+    item.addEventListener("click", () => {
+      const val = item.dataset.dest;
+      if (val === "custom") {
+        showToast("Opens XDG Desktop Portal folder picker", false);
+      } else {
+        state.dest = val;
+        document.querySelectorAll("#destPopover .pop-item").forEach(i => i.classList.toggle("active", i === item));
+        updatePathPreview();
+      }
+      closePopovers();
+    });
+  });
+
+  document.getElementById("optionsBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById("optionsPopover");
+    const wasOpen = pop.classList.contains("visible");
+    closePopovers();
+    if (!wasOpen) pop.classList.add("visible");
+  });
+
+  document.getElementById("menuBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById("mainMenuPopover");
+    const wasOpen = pop.classList.contains("visible");
+    closePopovers();
+    if (!wasOpen) pop.classList.add("visible");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".popover")) closePopovers();
+  });
+
+  document.getElementById("templateSelect").addEventListener("change", (e) => {
+    state.template = e.target.value;
+    updatePathPreview();
+  });
+
+  document.getElementById("dupeSelect").addEventListener("change", (e) => {
+    state.dupeMode = e.target.value;
+    renderActionBar();
+  });
+
+  document.getElementById("deleteSwitch").addEventListener("click", () => {
+    state.deleteAfter = !state.deleteAfter;
+    syncDeleteSwitch();
+  });
+
+  // Import button & Delete Confirmation
+  document.getElementById("importBtn").addEventListener("click", () => {
+    closePopovers();
+    if (state.deleteAfter) {
+      const count = state.selectedIds.size || getDisplayedItems().filter(i => !i.imported).length;
+      document.getElementById("deleteConfirmBody").innerHTML =
+        `Offload will copy and BLAKE3-verify <strong>${count} items</strong> to <strong>${state.dest}</strong>, then permanently delete the verified originals from <strong>${getActiveDevice().name}</strong>. This cannot be undone.`;
+      document.getElementById("deleteConfirmModal").classList.add("visible");
+    } else {
+      startImportSimulation();
+    }
+  });
+
+  document.getElementById("cancelDeleteConfirmBtn").addEventListener("click", () => {
+    document.getElementById("deleteConfirmModal").classList.remove("visible");
+  });
+
+  document.getElementById("confirmDeleteImportBtn").addEventListener("click", () => {
+    document.getElementById("deleteConfirmModal").classList.remove("visible");
+    startImportSimulation();
+  });
+
+  document.getElementById("cancelImportBtn").addEventListener("click", () => {
+    stopImportSimulation();
+    state.mode = "loaded";
+    syncStatePills();
+    renderAll();
+    showToast("Import cancelled · partial temp files cleaned up", false);
+  });
+
+  // Banners
+  document.getElementById("retryGvfsBtn").addEventListener("click", () => {
+    setMode("loaded");
+    showToast("Unmounted GVFS and connected to Nikon Zf", false);
+  });
+
+  document.getElementById("retryFailedBtn").addEventListener("click", () => {
+    state.selectedIds = new Set(state.failedIds);
+    state.failedIds.clear();
+    startImportSimulation();
+  });
+
+  document.getElementById("dismissErrorBtn").addEventListener("click", () => setMode("loaded"));
+
+  // Preferences & Menu
+  document.getElementById("openPrefsMenuItem").addEventListener("click", () => setMode("prefs"));
+  document.getElementById("closePrefsBtn").addEventListener("click", () => setMode("loaded"));
+  document.getElementById("aboutMenuItem").addEventListener("click", () => {
+    closePopovers();
+    showToast("Offload v0.1.0 · GPL-3.0-or-later · io.github.<user>.Offload", false);
+  });
+  document.getElementById("openFolderMenuItem").addEventListener("click", () => {
+    closePopovers();
+    setMode("loaded");
+    showToast("Opened local folder via XDG Desktop Portal", false);
+  });
+  document.getElementById("emptyOpenFolderBtn").addEventListener("click", () => {
+    setMode("loaded");
+    showToast("Opened local folder via XDG Desktop Portal", false);
+  });
+  document.getElementById("openFolderSidebarBtn").addEventListener("click", () => {
+    setMode("loaded");
+    showToast("Opened local folder via XDG Desktop Portal", false);
+  });
+
+  document.getElementById("prefGroupRawSwitch").addEventListener("click", (e) => {
+    state.groupRawJpg = !state.groupRawJpg;
+    e.currentTarget.classList.toggle("on", state.groupRawJpg);
+    e.currentTarget.setAttribute("aria-checked", String(state.groupRawJpg));
+    state.selectedIds.clear();
+    renderMedia();
+  });
+
+  document.getElementById("clearCacheBtn").addEventListener("click", () => {
+    document.getElementById("cacheSizeSub").textContent = "0 MB used across 0 thumbnails";
+    showToast("Thumbnail cache cleared", false);
+  });
+
+  document.getElementById("toastActionBtn").addEventListener("click", () => {
+    showToast(`Opened ${state.dest} in Files`, false);
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      document.getElementById("selectAllBtn").click();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+      e.preventDefault();
+      if (state.mode === "loaded") document.getElementById("importBtn").click();
+    } else if ((e.ctrlKey || e.metaKey) && e.key === ",") {
+      e.preventDefault();
+      setMode(state.mode === "prefs" ? "loaded" : "prefs");
+    } else if (e.key === "Escape") {
+      closePopovers();
+      document.getElementById("deleteConfirmModal").classList.remove("visible");
+      if (state.mode === "prefs") setMode("loaded");
+    }
+  });
+
+  // Initial render
+  renderAll();
+</script>
+</body>
+</html>

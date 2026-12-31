@@ -1,0 +1,18 @@
+//! Core library for Offload.
+//!
+//! This crate contains zero GTK/GLib dependencies so it can be built, tested,
+//! and reused independently of the GUI frontend.
+
+pub const APP_NAME: &str = "Offload";
+pub const APP_ID: &str = "io.github.ranjandas.Offload";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constants_match_gnome_convention() {
+        assert_eq!(APP_NAME, "Offload");
+        assert_eq!(APP_ID, "io.github.ranjandas.Offload");
+    }
+}
