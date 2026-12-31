@@ -7,6 +7,8 @@ use adw::prelude::*;
 use gtk::gio;
 use offload_core::{DuplicateMode, ImportOptions, SubfolderTemplate, preview_destination_path};
 
+use crate::media_grid::SelectionCounts;
+
 pub struct ImportBarCallbacks {
     pub on_import_requested: Box<dyn Fn(ImportOptions)>,
     pub on_cancel_requested: Box<dyn Fn()>,
@@ -29,6 +31,7 @@ pub struct ImportBar {
     template: Cell<SubfolderTemplate>,
     duplicate_mode: Cell<DuplicateMode>,
     delete_after: Cell<bool>,
+    last_counts: Cell<SelectionCounts>,
     device_name: RefCell<String>,
     callbacks: Rc<ImportBarCallbacks>,
 }
@@ -327,6 +330,7 @@ impl ImportBar {
             template: Cell::new(SubfolderTemplate::YearMonthDay),
             duplicate_mode: Cell::new(DuplicateMode::Skip),
             delete_after: Cell::new(false),
+            last_counts: Cell::new(SelectionCounts::default()),
             device_name: RefCell::new(String::from("Camera")),
             callbacks,
         });
@@ -393,6 +397,7 @@ impl ImportBar {
                 };
                 this.duplicate_mode.set(mode);
                 this.update_preview();
+                this.apply_counts();
             });
         }
 
@@ -455,19 +460,16 @@ impl ImportBar {
         }
     }
 
-    pub fn update_counts(&self, selected: usize, shown: usize, imported: usize) {
-        if selected > 0 {
-            self.import_btn
-                .set_label(&format!("Import Selected ({selected})"));
-            self.import_btn.set_sensitive(true);
-        } else {
-            let count = match self.duplicate_mode.get() {
-                DuplicateMode::Skip => shown.saturating_sub(imported),
-                DuplicateMode::Rename => shown,
-            };
-            self.import_btn.set_label(&format!("Import All ({count})"));
-            self.import_btn.set_sensitive(count > 0);
-        }
+    pub fn update_counts(&self, counts: SelectionCounts) {
+        self.last_counts.set(counts);
+        self.apply_counts();
+    }
+
+    fn apply_counts(&self) {
+        let (label, sensitive) =
+            import_action_state(self.last_counts.get(), self.duplicate_mode.get());
+        self.import_btn.set_label(&label);
+        self.import_btn.set_sensitive(sensitive);
     }
 
     pub fn set_importing(&self, importing: bool) {
@@ -573,4 +575,90 @@ pub fn confirm_delete_after_import<F>(
 /// Helper to collect failed IDs from an `ImportReport`.
 pub fn failed_id_set(report: &offload_core::ImportReport) -> HashSet<String> {
     report.failed.iter().map(|f| f.item_id.clone()).collect()
+}
+
+fn import_action_state(counts: SelectionCounts, duplicate_mode: DuplicateMode) -> (String, bool) {
+    let (verb, total, imported) = if counts.selected > 0 {
+        ("Import Selected", counts.selected, counts.selected_imported)
+    } else {
+        ("Import All", counts.shown, counts.shown_imported)
+    };
+    let count = match duplicate_mode {
+        DuplicateMode::Skip => total.saturating_sub(imported),
+        DuplicateMode::Rename => total,
+    };
+    (format!("{verb} ({count})"), count > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_selected_skips_already_imported_in_skip_mode() {
+        let counts = SelectionCounts {
+            selected: 1,
+            selected_imported: 1,
+            shown: 166,
+            shown_imported: 166,
+        };
+        assert_eq!(
+            import_action_state(counts, DuplicateMode::Skip),
+            ("Import Selected (0)".to_string(), false)
+        );
+
+        let all_selected = SelectionCounts {
+            selected: 166,
+            selected_imported: 166,
+            shown: 166,
+            shown_imported: 166,
+        };
+        assert_eq!(
+            import_action_state(all_selected, DuplicateMode::Skip),
+            ("Import Selected (0)".to_string(), false)
+        );
+
+        let mixed = SelectionCounts {
+            selected: 5,
+            selected_imported: 3,
+            shown: 10,
+            shown_imported: 4,
+        };
+        assert_eq!(
+            import_action_state(mixed, DuplicateMode::Skip),
+            ("Import Selected (2)".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn import_selected_includes_already_imported_in_rename_mode() {
+        let counts = SelectionCounts {
+            selected: 3,
+            selected_imported: 3,
+            shown: 10,
+            shown_imported: 5,
+        };
+        assert_eq!(
+            import_action_state(counts, DuplicateMode::Rename),
+            ("Import Selected (3)".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn import_all_respects_duplicate_mode() {
+        let counts = SelectionCounts {
+            selected: 0,
+            selected_imported: 0,
+            shown: 10,
+            shown_imported: 10,
+        };
+        assert_eq!(
+            import_action_state(counts, DuplicateMode::Skip),
+            ("Import All (0)".to_string(), false)
+        );
+        assert_eq!(
+            import_action_state(counts, DuplicateMode::Rename),
+            ("Import All (10)".to_string(), true)
+        );
+    }
 }

@@ -70,7 +70,15 @@ struct ThumbResult {
     is_video: bool,
 }
 
-type SelectionChangedCb = Box<dyn Fn(usize, usize, usize)>;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SelectionCounts {
+    pub selected: usize,
+    pub selected_imported: usize,
+    pub shown: usize,
+    pub shown_imported: usize,
+}
+
+type SelectionChangedCb = Box<dyn Fn(SelectionCounts)>;
 
 pub struct MediaBrowser {
     pub root: gtk::Stack,
@@ -216,7 +224,7 @@ impl MediaBrowser {
 
     pub fn set_on_selection_changed<F>(&self, cb: F)
     where
-        F: Fn(usize, usize, usize) + 'static,
+        F: Fn(SelectionCounts) + 'static,
     {
         *self.on_selection_changed.borrow_mut() = Some(Box::new(cb));
     }
@@ -315,25 +323,33 @@ impl MediaBrowser {
         self.store.n_items() as usize
     }
 
-    pub fn imported_count(&self) -> usize {
-        let dest = self.dest_root.borrow();
-        let tmpl = self.template.get();
-        let dev_name = self.device_name.borrow();
-        self.all_items
-            .borrow()
-            .iter()
-            .filter(|item| {
-                let target_dir = resolve_destination_dir(
-                    &dest,
-                    tmpl,
-                    None,
-                    item.modified.or(item.primary.modified),
-                    None,
-                    &dev_name,
-                );
-                is_already_imported(item, &target_dir)
-            })
-            .count()
+    pub fn selected_imported_count(&self) -> usize {
+        let mut count = 0;
+        let bitset = self.selection.selection();
+        let n = bitset.size();
+        for i in 0..n {
+            let pos = bitset.nth(i as u32);
+            if let Some(obj) = self.store.item(pos)
+                && let Ok(boxed) = obj.downcast::<glib::BoxedAnyObject>()
+                && boxed.borrow::<MediaEntry>().imported
+            {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    pub fn shown_imported_count(&self) -> usize {
+        let mut count = 0;
+        for pos in 0..self.store.n_items() {
+            if let Some(obj) = self.store.item(pos)
+                && let Ok(boxed) = obj.downcast::<glib::BoxedAnyObject>()
+                && boxed.borrow::<MediaEntry>().imported
+            {
+                count += 1;
+            }
+        }
+        count
     }
 
     #[allow(dead_code)]
@@ -430,11 +446,12 @@ impl MediaBrowser {
 
     fn emit_counts(&self) {
         if let Some(cb) = self.on_selection_changed.borrow().as_ref() {
-            cb(
-                self.selected_count(),
-                self.shown_count(),
-                self.imported_count(),
-            );
+            cb(SelectionCounts {
+                selected: self.selected_count(),
+                selected_imported: self.selected_imported_count(),
+                shown: self.shown_count(),
+                shown_imported: self.shown_imported_count(),
+            });
         }
     }
 
