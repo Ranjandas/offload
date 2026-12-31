@@ -136,6 +136,7 @@ pub fn build_and_present(app: &adw::Application) {
 
     let slot_select = Rc::clone(&state_slot);
     let slot_eject = Rc::clone(&state_slot);
+    let slot_removed = Rc::clone(&state_slot);
     let sidebar = SidebarController::new(SidebarCallbacks {
         on_select: Box::new(move |dev| {
             if let Some(state) = slot_select.get() {
@@ -145,6 +146,11 @@ pub fn build_and_present(app: &adw::Application) {
         on_eject: Box::new(move |dev| {
             if let Some(state) = slot_eject.get() {
                 on_device_eject(state, dev);
+            }
+        }),
+        on_removed: Box::new(move |device_id| {
+            if let Some(state) = slot_removed.get() {
+                on_device_removed(state, &device_id);
             }
         }),
     });
@@ -899,14 +905,66 @@ fn rebuild_filter_popover(state: &Rc<WindowState>) {
     update_filter_indicator(state);
 }
 
+fn clear_active_device(state: &Rc<WindowState>) {
+    state.browser.cancel_pending();
+    if let Some(token) = state.import_cancel.borrow().as_ref() {
+        token.cancel();
+    }
+    if let Some(cam) = state.active_camera.borrow_mut().take() {
+        cam.close();
+    }
+    *state.active_device.borrow_mut() = None;
+    state.last_failed_items.borrow_mut().clear();
+    state.browser.set_items(String::new(), Vec::new(), None);
+    state.import_bar.root.set_visible(false);
+    state.status_banner.set_revealed(false);
+    state.header_title.set_title(offload_core::APP_NAME);
+    state.header_title.set_subtitle("");
+    state.status_hint_label.set_label("");
+    state.main_stack.set_visible_child_name("empty");
+    state.sidebar.set_camera_polling_paused(false);
+}
+
+fn on_device_removed(state: &Rc<WindowState>, device_id: &str) {
+    let removed_name = state
+        .active_device
+        .borrow()
+        .as_ref()
+        .filter(|d| d.info.id == device_id)
+        .map(|d| d.info.name.clone());
+    if let Some(name) = removed_name {
+        clear_active_device(state);
+        state
+            .toast_overlay
+            .add_toast(adw::Toast::new(&format!("{name} disconnected")));
+    }
+}
+
 fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
+    let name = dev.info.name.clone();
+    let is_active = state
+        .active_device
+        .borrow()
+        .as_ref()
+        .is_some_and(|active| active.info.id == dev.info.id);
+
+    if dev.info.kind == DeviceKind::UsbCamera {
+        if is_active {
+            clear_active_device(state);
+        }
+        state
+            .toast_overlay
+            .add_toast(adw::Toast::new(&format!("Safely disconnected {name}")));
+        return;
+    }
+
     let Some(mount) = dev.mount else {
         return;
     };
-    let name = dev.info.name.clone();
     let toast_overlay = state.toast_overlay.clone();
     let banner = state.status_banner.clone();
     let browser = Rc::clone(&state.browser);
+    let state_clone = Rc::clone(state);
 
     browser.cancel_pending();
     mount.unmount_with_operation(
@@ -915,6 +973,9 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
         gio::Cancellable::NONE,
         move |res| match res {
             Ok(()) => {
+                if is_active {
+                    clear_active_device(&state_clone);
+                }
                 toast_overlay.add_toast(adw::Toast::new(&format!("Safely ejected {name}")));
             }
             Err(err) => {
