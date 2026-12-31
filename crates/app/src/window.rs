@@ -364,6 +364,7 @@ fn open_folder_dialog(state: &Rc<WindowState>) {
 }
 
 fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
+    tracing::debug!(device = %dev.info.name, kind = ?dev.info.kind, "Device selected");
     state.status_banner.set_revealed(false);
     state.header_title.set_title(&dev.info.name);
     state.header_title.set_subtitle("Scanning…");
@@ -415,6 +416,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     let state_clone = Rc::clone(state);
     glib::timeout_add_local(Duration::from_millis(16), move || match rx.try_recv() {
         Ok(Ok(items)) => {
+            tracing::debug!(device = %dev_name_for_ui, count = items.len(), "Device scan complete");
             state_clone.status_hint_label.set_label("Ready");
             state_clone
                 .browser
@@ -498,6 +500,14 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     state.import_bar.set_importing(true);
     state.status_hint_label.set_label("Importing…");
 
+    tracing::debug!(
+        device = %dev.info.name,
+        items = targets.len(),
+        template = ?options.template,
+        duplicate_mode = ?options.duplicate_mode,
+        delete_after = options.delete_after_import,
+        "Starting import job"
+    );
     let dest_for_toast = options.dest_root.clone();
     let targets_for_retry = targets.clone();
     let (tx, rx) = mpsc::channel::<ImportEvent>();
