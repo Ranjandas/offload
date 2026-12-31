@@ -339,12 +339,14 @@ impl MediaBrowser {
         self.rebuild_model();
     }
 
-    #[allow(dead_code)]
     pub fn clear_cache(&self) -> offload_core::Result<()> {
         self.cache.clear_cache()
     }
 
-    #[allow(dead_code)]
+    pub fn set_disk_cache_limit(&self, limit_bytes: u64) {
+        self.cache.set_disk_limit(limit_bytes);
+    }
+
     pub fn cache_stats(&self) -> offload_core::CacheStats {
         self.cache.cache_stats()
     }

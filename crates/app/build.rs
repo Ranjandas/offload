@@ -11,7 +11,12 @@ fn main() {
 
     fs::create_dir_all(&ui_out_dir).expect("failed to create ui output directory");
 
-    let blp_files = ["window.blp", "sidebar.blp", "empty_state.blp"];
+    let blp_files = [
+        "window.blp",
+        "sidebar.blp",
+        "empty_state.blp",
+        "preferences.blp",
+    ];
     for blp in blp_files {
         let input = resources_dir.join(blp);
         let output = ui_out_dir.join(blp.replace(".blp", ".ui"));
