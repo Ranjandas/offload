@@ -181,6 +181,19 @@ impl SidebarController {
         self.refresh();
     }
 
+    /// Return any active `gvfs-gphoto2` or `mtp` mounts holding a USB camera lock.
+    #[allow(dead_code)]
+    pub fn gvfs_camera_mounts(&self) -> Vec<gio::Mount> {
+        self.monitor
+            .mounts()
+            .into_iter()
+            .filter(|m| {
+                let uri = m.root().uri();
+                uri.starts_with("gphoto2://") || uri.starts_with("mtp://")
+            })
+            .collect()
+    }
+
     pub fn refresh(self: &Rc<Self>) {
         let cameras = self.cameras.borrow().clone();
         let mounts = self.discover_removable_mounts();

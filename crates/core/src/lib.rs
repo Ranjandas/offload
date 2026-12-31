@@ -4,6 +4,7 @@
 //! and reused independently of the GUI frontend.
 
 pub mod cache;
+pub mod camera_gphoto;
 pub mod device;
 pub mod error;
 pub mod importer;
@@ -14,6 +15,10 @@ pub use cache::{
     CacheKey, CacheStats, CancelToken, DEFAULT_DISK_CACHE_LIMIT_BYTES,
     DEFAULT_MEMORY_CACHE_LIMIT_BYTES, ExtractionPool, MAX_EXTRACTION_WORKERS, ThumbnailCache,
     default_cache_dir, default_worker_count,
+};
+pub use camera_gphoto::{
+    CommandOutput, CommandRunner, DetectedCamera, GphotoCamera, SystemCommandRunner,
+    detect_cameras, is_camera_busy_error, parse_auto_detect, parse_list_files,
 };
 pub use device::{
     Device, DeviceInfo, DeviceKind, FileKind, LocalDevice, MediaFile, MediaItem, ScanOptions,
