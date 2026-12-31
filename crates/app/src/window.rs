@@ -31,7 +31,7 @@ pub struct WindowState {
     pub toast_overlay: adw::ToastOverlay,
     pub header_title: adw::WindowTitle,
     pub status_banner: adw::Banner,
-    pub status_hint_label: gtk::Label,
+    pub scanning_page: adw::StatusPage,
     pub main_stack: gtk::Stack,
     pub select_all_btn: gtk::Button,
     pub filter_btn: gtk::MenuButton,
@@ -82,9 +82,9 @@ pub fn build_and_present(app: &adw::Application) {
     let status_banner: adw::Banner = builder
         .object("status_banner")
         .expect("status_banner missing");
-    let status_hint_label: gtk::Label = builder
-        .object("status_hint_label")
-        .expect("status_hint_label missing");
+    let scanning_page: adw::StatusPage = builder
+        .object("scanning_page")
+        .expect("scanning_page missing");
     let main_stack: gtk::Stack = builder.object("main_stack").expect("main_stack missing");
     let open_folder_sidebar_btn: gtk::Button = builder
         .object("open_folder_sidebar_btn")
@@ -191,7 +191,7 @@ pub fn build_and_present(app: &adw::Application) {
         toast_overlay,
         header_title,
         status_banner: status_banner.clone(),
-        status_hint_label,
+        scanning_page,
         main_stack,
         select_all_btn: select_all_btn.clone(),
         filter_btn,
@@ -435,8 +435,10 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     state.status_banner.set_revealed(false);
     state.header_title.set_title(&dev.info.name);
     state.header_title.set_subtitle("Scanning…");
-    state.status_hint_label.set_label("Scanning…");
-    state.main_stack.set_visible_child_name("device");
+    state
+        .scanning_page
+        .set_title(&format!("Scanning {}…", dev.info.name));
+    state.main_stack.set_visible_child_name("scanning");
     state.import_bar.root.set_visible(true);
     state.import_bar.set_device_name(&dev.info.name);
     state.last_failed_items.borrow_mut().clear();
@@ -464,7 +466,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     if dev_kind == DeviceKind::UsbCamera {
         let Some(port) = dev.camera_port.clone() else {
             state.header_title.set_subtitle("USB camera port missing");
-            state.status_hint_label.set_label("Error");
+            state.main_stack.set_visible_child_name("empty");
             return;
         };
         let camera = ensure_active_camera(state, &dev_name, &port);
@@ -474,7 +476,9 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
             if let Err(err_msg) = unmount_res {
                 state_after_unmount.sidebar.set_camera_polling_paused(false);
                 state_after_unmount.header_title.set_subtitle("Camera busy");
-                state_after_unmount.status_hint_label.set_label("Error");
+                state_after_unmount
+                    .main_stack
+                    .set_visible_child_name("empty");
                 state_after_unmount
                     .banner_action
                     .set(BannerAction::RetryDevice);
@@ -611,7 +615,7 @@ fn poll_scan_result(
                 state_clone.sidebar.set_camera_polling_paused(false);
             }
             tracing::debug!(device = %dev_name_for_ui, count = items.len(), "Device scan complete");
-            state_clone.status_hint_label.set_label("Ready");
+            state_clone.main_stack.set_visible_child_name("device");
             state_clone
                 .browser
                 .set_items(dev_name_for_ui.clone(), items, camera.clone());
@@ -623,7 +627,7 @@ fn poll_scan_result(
                 state_clone.sidebar.set_camera_polling_paused(false);
             }
             state_clone.header_title.set_subtitle("Scan failed");
-            state_clone.status_hint_label.set_label("Error");
+            state_clone.main_stack.set_visible_child_name("empty");
             state_clone.banner_action.set(BannerAction::RetryDevice);
             state_clone.status_banner.set_button_label(Some("Retry"));
             state_clone.status_banner.set_title(&err.to_string());
@@ -717,7 +721,6 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     *state.last_import_options.borrow_mut() = Some(options.clone());
     state.status_banner.set_revealed(false);
     state.import_bar.set_importing(true);
-    state.status_hint_label.set_label("Importing…");
     if is_usb_camera {
         state.browser.cancel_pending();
         state.sidebar.set_camera_polling_paused(true);
@@ -770,7 +773,6 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                     }
                     state_clone.import_bar.set_importing(false);
                     *state_clone.import_cancel.borrow_mut() = None;
-                    state_clone.status_hint_label.set_label("Ready");
 
                     if report.cancelled {
                         state_clone.toast_overlay.add_toast(adw::Toast::new(
@@ -919,8 +921,7 @@ fn clear_active_device(state: &Rc<WindowState>) {
     state.import_bar.root.set_visible(false);
     state.status_banner.set_revealed(false);
     state.header_title.set_title(offload_core::APP_NAME);
-    state.header_title.set_subtitle("");
-    state.status_hint_label.set_label("");
+    state.header_title.set_subtitle("No device selected");
     state.main_stack.set_visible_child_name("empty");
     state.sidebar.set_camera_polling_paused(false);
 }
