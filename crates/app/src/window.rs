@@ -17,7 +17,7 @@ use crate::import_bar::{
     ImportBar, ImportBarCallbacks, confirm_delete_after_import, failed_id_set, format_short_path,
 };
 use crate::media_grid::MediaBrowser;
-use crate::preferences::{self, PreferencesCallbacks};
+use crate::preferences::{self, PreferencesCallbacks, PreferencesState};
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
 
 pub struct WindowState {
@@ -345,11 +345,13 @@ fn wire_actions(state: &Rc<WindowState>) {
         preferences::present_preferences(
             &state_prefs.window,
             &state_prefs.toast_overlay,
-            default_folder,
-            opts.template,
-            group_raw,
-            presets,
-            cache_stats,
+            PreferencesState {
+                default_folder,
+                current_template: opts.template,
+                group_raw_jpeg: group_raw,
+                presets,
+                cache_stats,
+            },
             PreferencesCallbacks {
                 on_group_raw_changed: Box::new(move |enabled| {
                     s1.group_raw_jpeg.set(enabled);

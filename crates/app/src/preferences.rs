@@ -71,6 +71,14 @@ pub fn load_default_import_folder() -> Option<PathBuf> {
     }
 }
 
+pub struct PreferencesState {
+    pub default_folder: PathBuf,
+    pub current_template: SubfolderTemplate,
+    pub group_raw_jpeg: bool,
+    pub presets: Vec<CameraPreset>,
+    pub cache_stats: offload_core::CacheStats,
+}
+
 pub struct PreferencesCallbacks {
     pub on_group_raw_changed: Box<dyn Fn(bool)>,
     pub on_clear_cache: Box<dyn Fn() -> offload_core::Result<()>>,
@@ -83,13 +91,16 @@ pub struct PreferencesCallbacks {
 pub fn present_preferences(
     parent: &adw::ApplicationWindow,
     toast_overlay: &adw::ToastOverlay,
-    default_folder: PathBuf,
-    current_template: SubfolderTemplate,
-    group_raw_jpeg: bool,
-    presets: Vec<CameraPreset>,
-    cache_stats: offload_core::CacheStats,
+    initial: PreferencesState,
     callbacks: PreferencesCallbacks,
 ) {
+    let PreferencesState {
+        default_folder,
+        current_template,
+        group_raw_jpeg,
+        presets,
+        cache_stats,
+    } = initial;
     let builder = gtk::Builder::from_resource("/io/github/ranjandas/Offload/ui/preferences.ui");
     let dialog: adw::PreferencesDialog = builder
         .object("preferences_dialog")
