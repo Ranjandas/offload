@@ -466,7 +466,8 @@ impl ImportBar {
     }
 
     fn apply_counts(&self) {
-        let (label, sensitive) = import_action_state(self.last_counts.get(), self.duplicate_mode.get());
+        let (label, sensitive) =
+            import_action_state(self.last_counts.get(), self.duplicate_mode.get());
         self.import_btn.set_label(&label);
         self.import_btn.set_sensitive(sensitive);
     }
