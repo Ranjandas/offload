@@ -207,9 +207,11 @@ Gtk.Popover filter_popover {
     }
 
     Gtk.Label {
-      label: "No type checked = All Types. Filtering RAW on a RAW+JPG pair imports only the RAW file (+ sidecars).";
+      label: "Unchecked = all types. Filtering RAW on a pair imports only RAW (+ sidecars).";
       xalign: 0;
       wrap: true;
+      wrap-mode: word_char;
+      max-width-chars: 30;
       styles ["caption", "dim-label"]
     }
 
