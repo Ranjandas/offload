@@ -203,25 +203,26 @@ pub fn build_and_present(app: &adw::Application) {
     let state_counts = Rc::clone(&state);
     state
         .browser
-        .set_on_selection_changed(move |selected, shown, imported| {
-            let subtitle = if selected > 0 {
-                format!("{selected} selected · {shown} shown")
-            } else if imported > 0 {
-                format!("{shown} items · {imported} already imported")
+        .set_on_selection_changed(move |counts| {
+            let subtitle = if counts.selected > 0 {
+                format!("{} selected · {} shown", counts.selected, counts.shown)
+            } else if counts.shown_imported > 0 {
+                format!(
+                    "{} items · {} already imported",
+                    counts.shown, counts.shown_imported
+                )
             } else {
-                format!("{shown} items")
+                format!("{} items", counts.shown)
             };
             state_counts.header_title.set_subtitle(&subtitle);
             state_counts
                 .select_all_btn
-                .set_label(if shown > 0 && selected == shown {
+                .set_label(if counts.shown > 0 && counts.selected == counts.shown {
                     "Select None"
                 } else {
                     "Select All"
                 });
-            state_counts
-                .import_bar
-                .update_counts(selected, shown, imported);
+            state_counts.import_bar.update_counts(counts);
         });
 
     let browser_view = Rc::clone(&state.browser);
