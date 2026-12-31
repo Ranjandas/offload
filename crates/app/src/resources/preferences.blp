@@ -1,0 +1,92 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.PreferencesDialog preferences_dialog {
+  title: "Preferences";
+
+  Adw.PreferencesPage {
+    title: "General";
+    icon-name: "preferences-system-symbolic";
+
+    Adw.PreferencesGroup {
+      title: "Import Defaults";
+
+      Adw.ActionRow default_folder_row {
+        title: "Default Import Folder";
+        subtitle: "Used when no per-camera preset matches";
+
+        [suffix]
+        Gtk.Button default_folder_btn {
+          label: "~/Pictures";
+          valign: center;
+        }
+      }
+
+      Adw.ComboRow default_template_row {
+        title: "Default Subfolder Template";
+        subtitle: "Uses EXIF DateTimeOriginal (fallback to file mtime)";
+        model: Gtk.StringList {
+          strings [
+            "None (flat folder)",
+            "YYYY/MM",
+            "YYYY/MM/DD",
+            "Camera/YYYY-MM",
+          ]
+        };
+      }
+    }
+
+    Adw.PreferencesGroup presets_group {
+      title: "Per-Camera Presets";
+      description: "Automatically applied when selecting a matching camera or SD card label";
+
+      Adw.ActionRow {
+        title: "Nikon Zf";
+        subtitle: "Matches \"Nikon Zf\" or \"NIKON_ZF\" → ~/Pictures/ZF";
+      }
+
+      Adw.ActionRow {
+        title: "Fujifilm X-T4";
+        subtitle: "Matches \"Fujifilm X-T4\" or \"XT4_CARD\" → ~/Pictures/X-T4";
+      }
+    }
+
+    Adw.PreferencesGroup {
+      title: "Browsing &amp; Display";
+
+      Adw.SwitchRow group_raw_row {
+        title: "Group RAW + JPEG Pairs";
+        subtitle: "Combine matching stems into one tile and import/delete as a unit";
+        active: true;
+      }
+    }
+
+    Adw.PreferencesGroup {
+      title: "Thumbnail Cache";
+
+      Adw.ComboRow cache_limit_row {
+        title: "Disk Cache Limit";
+        subtitle: "Stored in ~/.cache/offload/thumbnails (LRU eviction)";
+        model: Gtk.StringList {
+          strings [
+            "128 MB",
+            "256 MB",
+            "512 MB",
+            "1 GB",
+          ]
+        };
+      }
+
+      Adw.ActionRow cache_usage_row {
+        title: "Cached Previews";
+        subtitle: "Calculating…";
+
+        [suffix]
+        Gtk.Button clear_cache_btn {
+          label: "Clear Cache";
+          valign: center;
+        }
+      }
+    }
+  }
+}

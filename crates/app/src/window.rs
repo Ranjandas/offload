@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -17,6 +17,7 @@ use crate::import_bar::{
     ImportBar, ImportBarCallbacks, confirm_delete_after_import, failed_id_set, format_short_path,
 };
 use crate::media_grid::MediaBrowser;
+use crate::preferences::{self, PreferencesCallbacks};
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
 
 pub struct WindowState {
@@ -34,6 +35,7 @@ pub struct WindowState {
     import_cancel: RefCell<Option<CancelToken>>,
     last_failed_items: RefCell<Vec<MediaItem>>,
     last_import_options: RefCell<Option<ImportOptions>>,
+    group_raw_jpeg: Cell<bool>,
 }
 
 enum ImportEvent {
@@ -165,6 +167,11 @@ pub fn build_and_present(app: &adw::Application) {
         import_cancel: RefCell::new(None),
         last_failed_items: RefCell::new(Vec::new()),
         last_import_options: RefCell::new(None),
+        group_raw_jpeg: Cell::new(
+            preferences::load_settings()
+                .map(|s| s.boolean("group-raw-jpeg"))
+                .unwrap_or(true),
+        ),
     });
     let _ = state_slot.set(Rc::clone(&state));
 
@@ -294,9 +301,39 @@ fn wire_actions(state: &Rc<WindowState>) {
     state.window.add_action(&about_action);
 
     let prefs_action = gio::SimpleAction::new("preferences", None);
-    let toast_overlay = state.toast_overlay.clone();
+    let state_prefs = Rc::clone(state);
     prefs_action.connect_activate(move |_, _| {
-        toast_overlay.add_toast(adw::Toast::new("Preferences dialog coming in Milestone 4"));
+        let opts = state_prefs.import_bar.current_options();
+        let cache_stats = state_prefs.browser.cache_stats();
+        let group_raw = state_prefs.group_raw_jpeg.get();
+        let s1 = Rc::clone(&state_prefs);
+        let s2 = Rc::clone(&state_prefs);
+        let s3 = Rc::clone(&state_prefs);
+        let s4 = Rc::clone(&state_prefs);
+        preferences::present_preferences(
+            &state_prefs.window,
+            &state_prefs.toast_overlay,
+            opts.dest_root,
+            opts.template,
+            group_raw,
+            cache_stats,
+            PreferencesCallbacks {
+                on_group_raw_changed: Box::new(move |enabled| {
+                    s1.group_raw_jpeg.set(enabled);
+                    if let Some(dev) = s1.active_device.borrow().clone() {
+                        on_device_selected(&s1, dev);
+                    }
+                }),
+                on_clear_cache: Box::new(move || s2.browser.clear_cache()),
+                on_cache_limit_changed: Box::new(move |bytes| {
+                    s3.browser.set_disk_cache_limit(bytes);
+                }),
+                on_default_folder_changed: Box::new(move |path| {
+                    s4.import_bar.set_destination(path);
+                }),
+                on_default_template_changed: Box::new(|_| {}),
+            },
+        );
     });
     state.window.add_action(&prefs_action);
 }
@@ -347,6 +384,20 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     let dev_name = dev.info.name.clone();
     let dev_name_for_ui = dev_name.clone();
     let dev_kind = dev.info.kind;
+    let group_raw = state.group_raw_jpeg.get();
+    // Auto-apply matching per-camera preset destination on device select.
+    let upper = dev_name.to_ascii_uppercase();
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        if upper.contains("NIKON") || upper.contains("ZF") {
+            state
+                .import_bar
+                .set_destination(home.join("Pictures").join("ZF"));
+        } else if upper.contains("XT4") || upper.contains("X-T4") || upper.contains("FUJI") {
+            state
+                .import_bar
+                .set_destination(home.join("Pictures").join("X-T4"));
+        }
+    }
     let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
 
     thread::spawn(move || {
@@ -354,7 +405,10 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
             DeviceKind::SdCard => LocalDevice::new_sd_card(dev_name, root_path),
             _ => LocalDevice::new_folder(dev_name, root_path),
         };
-        let res = local.list_media(&ScanOptions::default());
+        let res = local.list_media(&ScanOptions {
+            group_raw_jpeg: group_raw,
+            scan_full_volume: false,
+        });
         let _ = tx.send(res);
     });
 
