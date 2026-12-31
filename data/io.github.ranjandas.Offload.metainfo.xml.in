@@ -26,7 +26,14 @@
   <releases>
     <release version="@version@" date="2026-12-31">
       <description>
-        <p>Initial project bootstrap.</p>
+        <p>First release of Offload.</p>
+        <ul>
+          <li>SD card and USB camera detection with a persistent in-process libgphoto2 backend and GVFS auto-unmount</li>
+          <li>Fast seek-based embedded JPEG preview extraction and lazy, cached thumbnails</li>
+          <li>Stateless duplicate detection, subfolder templates, and atomic BLAKE3-verified imports</li>
+          <li>Safe delete-after-import with per-session reset and confirmation</li>
+          <li>GNOME HIG interface with virtualized Grid/List views, dynamic file-type filtering, and per-camera presets</li>
+        </ul>
       </description>
     </release>
   </releases>
