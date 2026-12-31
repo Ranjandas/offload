@@ -1,0 +1,49 @@
+.capacity-bar trough {
+  min-height: 3px;
+  border-radius: 99px;
+}
+
+.capacity-bar progress {
+  min-height: 3px;
+  border-radius: 99px;
+}
+
+.media-tile {
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.media-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background-color: alpha(#121216, 0.78);
+  color: #ffffff;
+}
+
+.media-badge.raw-jpg {
+  background-color: alpha(@accent_bg_color, 0.92);
+}
+
+.media-badge.video {
+  background-color: alpha(#9141ac, 0.92);
+}
+
+.imported-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background-color: alpha(#141416, 0.76);
+  color: #57e389;
+}
+
+.delete-warning-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background-color: alpha(@destructive_bg_color, 0.16);
+  color: @destructive_color;
+}
