@@ -3,10 +3,16 @@
 //! This crate contains zero GTK/GLib dependencies so it can be built, tested,
 //! and reused independently of the GUI frontend.
 
+pub mod cache;
 pub mod device;
 pub mod error;
 pub mod preview;
 
+pub use cache::{
+    CacheKey, CacheStats, CancelToken, DEFAULT_DISK_CACHE_LIMIT_BYTES,
+    DEFAULT_MEMORY_CACHE_LIMIT_BYTES, ExtractionPool, MAX_EXTRACTION_WORKERS, ThumbnailCache,
+    default_cache_dir, default_worker_count,
+};
 pub use device::{
     Device, DeviceInfo, DeviceKind, FileKind, LocalDevice, MediaFile, MediaItem, ScanOptions,
     group_media_files,
