@@ -1,0 +1,44 @@
+app-id: io.github.ranjandas.Offload
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: offload
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --device=all
+  - --filesystem=xdg-pictures
+  - --filesystem=xdg-run/gvfs:ro
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/offload/cargo
+    RUST_BACKTRACE: '1'
+
+modules:
+  - name: blueprint-compiler
+    buildsystem: meson
+    sources:
+      - type: git
+        url: https://gitlab.gnome.org/GNOME/blueprint-compiler.git
+        tag: v0.16.0
+    cleanup:
+      - '*'
+
+  - name: offload
+    buildsystem: meson
+    config-opts:
+      - --buildtype=release
+    sources:
+      - type: dir
+        path: ../..
+      # For Flathub offline builds, generate cargo-sources.json with:
+      #   flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
+      # and uncomment:
+      # - cargo-sources.json
