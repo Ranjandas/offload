@@ -5,12 +5,17 @@
 
 pub mod device;
 pub mod error;
+pub mod preview;
 
 pub use device::{
     Device, DeviceInfo, DeviceKind, FileKind, LocalDevice, MediaFile, MediaItem, ScanOptions,
     group_media_files,
 };
 pub use error::{OffloadError, Result};
+pub use preview::{
+    ImageMetadata, Preview, extract_metadata, extract_metadata_from_reader, extract_preview,
+    extract_preview_from_reader,
+};
 
 pub const APP_NAME: &str = "Offload";
 pub const APP_ID: &str = "io.github.ranjandas.Offload";
