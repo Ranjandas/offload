@@ -7,6 +7,7 @@ pub mod cache;
 pub mod device;
 pub mod error;
 pub mod preview;
+pub mod templates;
 
 pub use cache::{
     CacheKey, CacheStats, CancelToken, DEFAULT_DISK_CACHE_LIMIT_BYTES,
@@ -21,6 +22,10 @@ pub use error::{OffloadError, Result};
 pub use preview::{
     ImageMetadata, Preview, extract_metadata, extract_metadata_from_reader, extract_preview,
     extract_preview_from_reader,
+};
+pub use templates::{
+    DateParts, SubfolderTemplate, is_already_imported, preview_destination_path,
+    resolve_destination_dir, resolve_renamed_paths, sanitize_segment,
 };
 
 pub const APP_NAME: &str = "Offload";
