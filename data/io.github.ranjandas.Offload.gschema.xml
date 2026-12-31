@@ -21,5 +21,10 @@
       <summary>Thumbnail disk cache limit (MB)</summary>
       <description>Maximum size in megabytes for cached thumbnail previews in XDG_CACHE_HOME/offload/thumbnails.</description>
     </key>
+    <key name="camera-presets" type="a(sss)">
+      <default>[]</default>
+      <summary>Per-camera destination presets</summary>
+      <description>List of (name, match_pattern, destination_path) tuples automatically applied when selecting a matching camera or SD card label.</description>
+    </key>
   </schema>
 </schemalist>

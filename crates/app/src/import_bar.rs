@@ -5,7 +5,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::gio;
-use offload_core::{DuplicateMode, ImportOptions, SubfolderTemplate, preview_destination_path};
+use offload_core::{
+    CameraPreset, DuplicateMode, ImportOptions, SubfolderTemplate, preview_destination_path,
+};
 
 use crate::media_grid::SelectionCounts;
 
@@ -19,6 +21,8 @@ pub struct ImportBar {
     pub root: gtk::ActionBar,
     stack: gtk::Stack,
     dest_label: gtk::Label,
+    dest_popover: gtk::Popover,
+    presets_box: gtk::Box,
     template_hint: gtk::Label,
     preview_label: gtk::Label,
     delete_switch: gtk::Switch,
@@ -94,29 +98,11 @@ impl ImportBar {
             .build();
         dest_pop_box.append(&presets_header);
 
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| default_dest.clone());
-        let presets = vec![
-            ("~/Pictures/ZF", home.join("Pictures").join("ZF")),
-            ("~/Pictures/X-T4", home.join("Pictures").join("X-T4")),
-            ("~/Pictures", default_dest.clone()),
-        ];
-
-        let preset_buttons: Rc<RefCell<Vec<(gtk::Button, PathBuf)>>> =
-            Rc::new(RefCell::new(Vec::new()));
-        for (label, path) in presets {
-            let btn = gtk::Button::builder()
-                .label(label)
-                .halign(gtk::Align::Fill)
-                .css_classes(["flat"])
-                .build();
-            if let Some(child) = btn.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
-                child.set_xalign(0.0);
-            }
-            dest_pop_box.append(&btn);
-            preset_buttons.borrow_mut().push((btn, path));
-        }
+        let presets_box = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(2)
+            .build();
+        dest_pop_box.append(&presets_box);
 
         dest_pop_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
 
@@ -318,6 +304,8 @@ impl ImportBar {
             root,
             stack,
             dest_label,
+            dest_popover: dest_popover.clone(),
+            presets_box,
             template_hint,
             preview_label,
             delete_switch,
@@ -326,7 +314,7 @@ impl ImportBar {
             progress_file_label,
             progress_stats_label,
             progress_bar,
-            dest_root: RefCell::new(default_dest),
+            dest_root: RefCell::new(default_dest.clone()),
             template: Cell::new(SubfolderTemplate::YearMonthDay),
             duplicate_mode: Cell::new(DuplicateMode::Skip),
             delete_after: Cell::new(false),
@@ -335,18 +323,8 @@ impl ImportBar {
             callbacks,
         });
 
+        bar.set_presets(&[], &default_dest);
         bar.update_preview();
-
-        // Preset buttons
-        for (btn, path) in preset_buttons.borrow().iter() {
-            let this = Rc::clone(&bar);
-            let path = path.clone();
-            let pop = dest_popover.clone();
-            btn.connect_clicked(move |_| {
-                this.set_destination(path.clone());
-                pop.popdown();
-            });
-        }
 
         // Custom folder chooser
         {
@@ -442,6 +420,61 @@ impl ImportBar {
         self.delete_after.set(false);
         self.delete_switch.set_active(false);
         self.delete_pill.set_visible(false);
+    }
+
+    pub fn set_presets(self: &Rc<Self>, presets: &[CameraPreset], default_dest: &std::path::Path) {
+        while let Some(child) = self.presets_box.first_child() {
+            self.presets_box.remove(&child);
+        }
+
+        for preset in presets {
+            self.append_preset_button(
+                &format_short_path(&preset.destination),
+                &preset.name,
+                preset.destination.clone(),
+            );
+        }
+
+        self.append_preset_button(
+            &format_short_path(default_dest),
+            "Default",
+            default_dest.to_path_buf(),
+        );
+    }
+
+    fn append_preset_button(self: &Rc<Self>, path_label: &str, name_label: &str, path: PathBuf) {
+        let row = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(8)
+            .build();
+        let path_w = gtk::Label::builder()
+            .label(path_label)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .build();
+        let name_w = gtk::Label::builder()
+            .label(name_label)
+            .xalign(1.0)
+            .valign(gtk::Align::Center)
+            .css_classes(["caption", "dim-label"])
+            .build();
+        row.append(&path_w);
+        row.append(&name_w);
+
+        let btn = gtk::Button::builder()
+            .child(&row)
+            .halign(gtk::Align::Fill)
+            .css_classes(["flat"])
+            .build();
+
+        let this = Rc::clone(self);
+        let pop = self.dest_popover.clone();
+        btn.connect_clicked(move |_| {
+            this.set_destination(path.clone());
+            pop.popdown();
+        });
+        self.presets_box.append(&btn);
     }
 
     pub fn set_destination(&self, path: PathBuf) {

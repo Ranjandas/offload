@@ -9,6 +9,7 @@ pub mod device;
 pub mod error;
 pub mod filter;
 pub mod importer;
+pub mod presets;
 pub mod preview;
 pub mod templates;
 
@@ -33,6 +34,7 @@ pub use importer::{
     DuplicateMode, FailedItem, ImportOptions, ImportProgress, ImportReport, hash_local_file,
     run_import,
 };
+pub use presets::{CameraPreset, find_matching_preset};
 pub use preview::{
     ImageMetadata, Preview, extract_metadata, extract_metadata_from_reader, extract_preview,
     extract_preview_from_reader,

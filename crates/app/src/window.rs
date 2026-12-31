@@ -9,15 +9,15 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 use offload_core::{
-    CancelToken, Device, DeviceKind, ImportOptions, ImportProgress, ImportReport, LocalDevice,
-    MediaItem, ScanOptions, run_import,
+    CameraPreset, CancelToken, Device, DeviceKind, ImportOptions, ImportProgress, ImportReport,
+    LocalDevice, MediaItem, ScanOptions, find_matching_preset, run_import,
 };
 
 use crate::import_bar::{
     ImportBar, ImportBarCallbacks, confirm_delete_after_import, failed_id_set, format_short_path,
 };
 use crate::media_grid::MediaBrowser;
-use crate::preferences::{self, PreferencesCallbacks};
+use crate::preferences::{self, PreferencesCallbacks, PreferencesState};
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
 
 pub struct WindowState {
@@ -41,6 +41,8 @@ pub struct WindowState {
     last_failed_items: RefCell<Vec<MediaItem>>,
     last_import_options: RefCell<Option<ImportOptions>>,
     group_raw_jpeg: Cell<bool>,
+    default_import_folder: RefCell<PathBuf>,
+    camera_presets: RefCell<Vec<CameraPreset>>,
 }
 
 enum ImportEvent {
@@ -113,7 +115,9 @@ pub fn build_and_present(app: &adw::Application) {
         .object("empty_open_folder_btn")
         .expect("empty_open_folder_btn missing");
 
-    let default_dest = default_pictures_dir();
+    let default_dest =
+        preferences::load_default_import_folder().unwrap_or_else(default_pictures_dir);
+    let initial_presets = preferences::load_camera_presets();
     let browser = MediaBrowser::new(default_dest.clone());
 
     main_stack.add_named(&empty_state_page, Some("empty"));
@@ -144,7 +148,7 @@ pub fn build_and_present(app: &adw::Application) {
     let slot_dest = Rc::clone(&state_slot);
     let import_bar = ImportBar::new(
         &window,
-        default_dest,
+        default_dest.clone(),
         ImportBarCallbacks {
             on_import_requested: Box::new(move |opts| {
                 if let Some(state) = slot_import.get() {
@@ -165,6 +169,7 @@ pub fn build_and_present(app: &adw::Application) {
             }),
         },
     );
+    import_bar.set_presets(&initial_presets, &default_dest);
     content_root.append(&import_bar.root);
 
     let state = Rc::new(WindowState {
@@ -192,6 +197,8 @@ pub fn build_and_present(app: &adw::Application) {
                 .map(|s| s.boolean("group-raw-jpeg"))
                 .unwrap_or(true),
         ),
+        default_import_folder: RefCell::new(default_dest),
+        camera_presets: RefCell::new(initial_presets),
     });
     let _ = state_slot.set(Rc::clone(&state));
 
@@ -328,17 +335,23 @@ fn wire_actions(state: &Rc<WindowState>) {
         let opts = state_prefs.import_bar.current_options();
         let cache_stats = state_prefs.browser.cache_stats();
         let group_raw = state_prefs.group_raw_jpeg.get();
+        let default_folder = state_prefs.default_import_folder.borrow().clone();
+        let presets = state_prefs.camera_presets.borrow().clone();
         let s1 = Rc::clone(&state_prefs);
         let s2 = Rc::clone(&state_prefs);
         let s3 = Rc::clone(&state_prefs);
         let s4 = Rc::clone(&state_prefs);
+        let s5 = Rc::clone(&state_prefs);
         preferences::present_preferences(
             &state_prefs.window,
             &state_prefs.toast_overlay,
-            opts.dest_root,
-            opts.template,
-            group_raw,
-            cache_stats,
+            PreferencesState {
+                default_folder,
+                current_template: opts.template,
+                group_raw_jpeg: group_raw,
+                presets,
+                cache_stats,
+            },
             PreferencesCallbacks {
                 on_group_raw_changed: Box::new(move |enabled| {
                     s1.group_raw_jpeg.set(enabled);
@@ -351,9 +364,17 @@ fn wire_actions(state: &Rc<WindowState>) {
                     s3.browser.set_disk_cache_limit(bytes);
                 }),
                 on_default_folder_changed: Box::new(move |path| {
+                    *s4.default_import_folder.borrow_mut() = path.clone();
+                    let presets = s4.camera_presets.borrow();
+                    s4.import_bar.set_presets(&presets, &path);
                     s4.import_bar.set_destination(path);
                 }),
                 on_default_template_changed: Box::new(|_| {}),
+                on_presets_changed: Box::new(move |updated| {
+                    let default_folder = s5.default_import_folder.borrow().clone();
+                    s5.import_bar.set_presets(&updated, &default_folder);
+                    *s5.camera_presets.borrow_mut() = updated;
+                }),
             },
         );
     });
@@ -395,6 +416,11 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     state.import_bar.root.set_visible(true);
     state.import_bar.set_device_name(&dev.info.name);
     state.last_failed_items.borrow_mut().clear();
+    let device_changed = state
+        .active_device
+        .borrow()
+        .as_ref()
+        .is_none_or(|prev| prev.info.id != dev.info.id);
     *state.active_device.borrow_mut() = Some(dev.clone());
 
     let Some(root_path) = dev.info.root_path.clone() else {
@@ -406,20 +432,17 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
 
     let dev_name = dev.info.name.clone();
     let dev_name_for_ui = dev_name.clone();
+    let dev_model = dev.info.model.clone();
     let dev_kind = dev.info.kind;
     let group_raw = state.group_raw_jpeg.get();
-    // Auto-apply matching per-camera preset destination on device select.
-    let upper = dev_name.to_ascii_uppercase();
-    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        if upper.contains("NIKON") || upper.contains("ZF") {
-            state
-                .import_bar
-                .set_destination(home.join("Pictures").join("ZF"));
-        } else if upper.contains("XT4") || upper.contains("X-T4") || upper.contains("FUJI") {
-            state
-                .import_bar
-                .set_destination(home.join("Pictures").join("X-T4"));
-        }
+    // Auto-apply matching per-camera preset destination only when switching devices,
+    // so re-scanning (e.g. toggling RAW+JPEG grouping) preserves a manual choice.
+    if device_changed {
+        let presets = state.camera_presets.borrow();
+        let target = find_matching_preset(&presets, &dev_name, dev_model.as_deref())
+            .map(|p| p.destination.clone())
+            .unwrap_or_else(|| state.default_import_folder.borrow().clone());
+        state.import_bar.set_destination(target);
     }
     let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
 
