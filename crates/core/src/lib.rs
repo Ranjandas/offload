@@ -6,6 +6,7 @@
 pub mod cache;
 pub mod device;
 pub mod error;
+pub mod importer;
 pub mod preview;
 pub mod templates;
 
@@ -19,6 +20,10 @@ pub use device::{
     group_media_files,
 };
 pub use error::{OffloadError, Result};
+pub use importer::{
+    DuplicateMode, FailedItem, ImportOptions, ImportProgress, ImportReport, hash_local_file,
+    run_import,
+};
 pub use preview::{
     ImageMetadata, Preview, extract_metadata, extract_metadata_from_reader, extract_preview,
     extract_preview_from_reader,
