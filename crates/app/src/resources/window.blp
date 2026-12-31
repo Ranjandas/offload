@@ -50,29 +50,6 @@ Adw.ApplicationWindow window {
           content: Gtk.Box sidebar_container {
             orientation: vertical;
           };
-
-          [bottom]
-          Gtk.Box {
-            orientation: horizontal;
-            margin-start: 12;
-            margin-end: 12;
-            margin-top: 8;
-            margin-bottom: 8;
-            spacing: 8;
-
-            Gtk.Label {
-              label: "Embedded JPEGs";
-              hexpand: true;
-              xalign: 0;
-              styles ["caption", "dim-label"]
-            }
-
-            Gtk.Label status_hint_label {
-              label: "Ready";
-              xalign: 1;
-              styles ["caption", "dim-label"]
-            }
-          }
         };
       };
 
@@ -177,6 +154,18 @@ Adw.ApplicationWindow window {
               vexpand: true;
               hexpand: true;
               transition-type: crossfade;
+
+              Adw.StatusPage scanning_page {
+                name: "scanning";
+                title: "Scanning…";
+                description: "Reading media from your device";
+
+                child: Adw.Spinner {
+                  width-request: 32;
+                  height-request: 32;
+                  halign: center;
+                };
+              }
             }
           };
         };
