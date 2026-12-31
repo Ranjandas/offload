@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -7,8 +8,14 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
-use offload_core::{Device, DeviceKind, LocalDevice, MediaItem, ScanOptions};
+use offload_core::{
+    CancelToken, Device, DeviceKind, ImportOptions, ImportProgress, ImportReport, LocalDevice,
+    MediaItem, ScanOptions, run_import,
+};
 
+use crate::import_bar::{
+    ImportBar, ImportBarCallbacks, confirm_delete_after_import, failed_id_set, format_short_path,
+};
 use crate::media_grid::MediaBrowser;
 use crate::sidebar::{SidebarCallbacks, SidebarController, SidebarDevice};
 
@@ -22,6 +29,16 @@ pub struct WindowState {
     pub select_all_btn: gtk::Button,
     pub sidebar: Rc<SidebarController>,
     pub browser: Rc<MediaBrowser>,
+    pub import_bar: Rc<ImportBar>,
+    active_device: RefCell<Option<SidebarDevice>>,
+    import_cancel: RefCell<Option<CancelToken>>,
+    last_failed_items: RefCell<Vec<MediaItem>>,
+    last_import_options: RefCell<Option<ImportOptions>>,
+}
+
+enum ImportEvent {
+    Progress(ImportProgress),
+    Finished(ImportReport),
 }
 
 fn default_pictures_dir() -> PathBuf {
@@ -39,6 +56,9 @@ pub fn build_and_present(app: &adw::Application) {
     let sidebar_container: gtk::Box = builder
         .object("sidebar_container")
         .expect("sidebar_container missing");
+    let content_root: gtk::Box = builder
+        .object("content_root")
+        .expect("content_root missing");
     let header_title: adw::WindowTitle = builder
         .object("header_title")
         .expect("header_title missing");
@@ -76,7 +96,8 @@ pub fn build_and_present(app: &adw::Application) {
         .object("empty_open_folder_btn")
         .expect("empty_open_folder_btn missing");
 
-    let browser = MediaBrowser::new(default_pictures_dir());
+    let default_dest = default_pictures_dir();
+    let browser = MediaBrowser::new(default_dest.clone());
 
     main_stack.add_named(&empty_state_page, Some("empty"));
     main_stack.add_named(&browser.root, Some("device"));
@@ -101,18 +122,56 @@ pub fn build_and_present(app: &adw::Application) {
 
     sidebar_container.append(&sidebar.root);
 
+    let slot_import = Rc::clone(&state_slot);
+    let slot_cancel = Rc::clone(&state_slot);
+    let slot_dest = Rc::clone(&state_slot);
+    let import_bar = ImportBar::new(
+        &window,
+        default_dest,
+        ImportBarCallbacks {
+            on_import_requested: Box::new(move |opts| {
+                if let Some(state) = slot_import.get() {
+                    request_import(state, opts);
+                }
+            }),
+            on_cancel_requested: Box::new(move || {
+                if let Some(state) = slot_cancel.get()
+                    && let Some(token) = state.import_cancel.borrow().as_ref()
+                {
+                    token.cancel();
+                }
+            }),
+            on_destination_changed: Box::new(move |path, tmpl| {
+                if let Some(state) = slot_dest.get() {
+                    state.browser.set_destination(path, tmpl);
+                }
+            }),
+        },
+    );
+    content_root.append(&import_bar.root);
+
     let state = Rc::new(WindowState {
         window: window.clone(),
         toast_overlay,
         header_title,
-        status_banner,
+        status_banner: status_banner.clone(),
         status_hint_label,
         main_stack,
         select_all_btn: select_all_btn.clone(),
         sidebar,
         browser,
+        import_bar,
+        active_device: RefCell::new(None),
+        import_cancel: RefCell::new(None),
+        last_failed_items: RefCell::new(Vec::new()),
+        last_import_options: RefCell::new(None),
     });
     let _ = state_slot.set(Rc::clone(&state));
+
+    let state_retry = Rc::clone(&state);
+    status_banner.connect_button_clicked(move |_| {
+        retry_failed_items(&state_retry);
+    });
 
     let state_counts = Rc::clone(&state);
     state
@@ -133,6 +192,9 @@ pub fn build_and_present(app: &adw::Application) {
                 } else {
                     "Select All"
                 });
+            state_counts
+                .import_bar
+                .update_counts(selected, shown, imported);
         });
 
     let browser_view = Rc::clone(&state.browser);
@@ -176,9 +238,12 @@ pub fn build_and_present(app: &adw::Application) {
         open_folder_dialog(&state_empty_open);
     });
 
-    let browser_close = Rc::clone(&state.browser);
+    let state_close = Rc::clone(&state);
     window.connect_close_request(move |_| {
-        browser_close.cancel_pending();
+        state_close.browser.cancel_pending();
+        if let Some(token) = state_close.import_cancel.borrow().as_ref() {
+            token.cancel();
+        }
         glib::Propagation::Proceed
     });
 
@@ -199,6 +264,18 @@ fn wire_actions(state: &Rc<WindowState>) {
         browser_clone.select_all_or_none();
     });
     state.window.add_action(&select_all_action);
+
+    let import_action = gio::SimpleAction::new("import", None);
+    let state_import = Rc::clone(state);
+    import_action.connect_activate(move |_, _| {
+        if state_import.active_device.borrow().is_some()
+            && state_import.import_cancel.borrow().is_none()
+        {
+            let opts = state_import.import_bar.current_options();
+            request_import(&state_import, opts);
+        }
+    });
+    state.window.add_action(&import_action);
 
     let about_action = gio::SimpleAction::new("about", None);
     let win_clone = state.window.clone();
@@ -255,6 +332,10 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
     state.header_title.set_subtitle("Scanning…");
     state.status_hint_label.set_label("Scanning…");
     state.main_stack.set_visible_child_name("device");
+    state.import_bar.root.set_visible(true);
+    state.import_bar.set_device_name(&dev.info.name);
+    state.last_failed_items.borrow_mut().clear();
+    *state.active_device.borrow_mut() = Some(dev.clone());
 
     let Some(root_path) = dev.info.root_path.clone() else {
         state
@@ -295,6 +376,167 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
         }
         Err(mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
         Err(mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+    });
+}
+
+fn request_import(state: &Rc<WindowState>, options: ImportOptions) {
+    let selected = state.browser.selected_items();
+    let targets = if selected.is_empty() {
+        state.browser.all_shown_items()
+    } else {
+        selected
+    };
+    if targets.is_empty() {
+        return;
+    }
+
+    let device_name = state
+        .active_device
+        .borrow()
+        .as_ref()
+        .map(|d| d.info.name.clone())
+        .unwrap_or_else(|| "device".to_string());
+
+    if options.delete_after_import {
+        let state_confirm = Rc::clone(state);
+        let opts_confirm = options.clone();
+        let targets_confirm = targets.clone();
+        confirm_delete_after_import(
+            &state.window,
+            targets.len(),
+            &device_name,
+            &options.dest_root,
+            move || {
+                start_import(
+                    &state_confirm,
+                    targets_confirm.clone(),
+                    opts_confirm.clone(),
+                );
+            },
+        );
+    } else {
+        start_import(state, targets, options);
+    }
+}
+
+fn retry_failed_items(state: &Rc<WindowState>) {
+    let failed = state.last_failed_items.borrow().clone();
+    let opts = state.last_import_options.borrow().clone();
+    if let (false, Some(options)) = (failed.is_empty(), opts) {
+        state.status_banner.set_revealed(false);
+        state.browser.clear_failed_ids();
+        start_import(state, failed, options);
+    }
+}
+
+fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: ImportOptions) {
+    let Some(dev) = state.active_device.borrow().clone() else {
+        return;
+    };
+    let Some(root_path) = dev.info.root_path.clone() else {
+        return;
+    };
+
+    let cancel = CancelToken::new();
+    *state.import_cancel.borrow_mut() = Some(cancel.clone());
+    *state.last_import_options.borrow_mut() = Some(options.clone());
+    state.status_banner.set_revealed(false);
+    state.import_bar.set_importing(true);
+    state.status_hint_label.set_label("Importing…");
+
+    let dest_for_toast = options.dest_root.clone();
+    let targets_for_retry = targets.clone();
+    let (tx, rx) = mpsc::channel::<ImportEvent>();
+
+    thread::spawn(move || {
+        let local = match dev.info.kind {
+            DeviceKind::SdCard => LocalDevice::new_sd_card(dev.info.name, root_path),
+            _ => LocalDevice::new_folder(dev.info.name, root_path),
+        };
+        let report = run_import(&local, &targets, &options, &cancel, |prog| {
+            let _ = tx.send(ImportEvent::Progress(prog.clone()));
+        });
+        let _ = tx.send(ImportEvent::Finished(report));
+    });
+
+    let state_clone = Rc::clone(state);
+    glib::timeout_add_local(Duration::from_millis(16), move || {
+        loop {
+            match rx.try_recv() {
+                Ok(ImportEvent::Progress(prog)) => {
+                    state_clone.import_bar.update_progress(
+                        &prog.current_file,
+                        prog.completed_items,
+                        prog.total_items,
+                        prog.bytes_per_sec,
+                    );
+                }
+                Ok(ImportEvent::Finished(report)) => {
+                    state_clone.import_bar.set_importing(false);
+                    *state_clone.import_cancel.borrow_mut() = None;
+                    state_clone.status_hint_label.set_label("Ready");
+
+                    if report.cancelled {
+                        state_clone.toast_overlay.add_toast(adw::Toast::new(
+                            "Import cancelled · partial temp files cleaned up",
+                        ));
+                    } else if !report.failed.is_empty() {
+                        let failed_ids = failed_id_set(&report);
+                        let retry_list: Vec<MediaItem> = targets_for_retry
+                            .iter()
+                            .filter(|i| failed_ids.contains(&i.id))
+                            .cloned()
+                            .collect();
+                        *state_clone.last_failed_items.borrow_mut() = retry_list;
+                        state_clone.browser.set_failed_ids(failed_ids);
+                        state_clone.status_banner.set_button_label(Some(&format!(
+                            "Retry Failed ({})",
+                            report.failed.len()
+                        )));
+                        state_clone.status_banner.set_title(&format!(
+                            "{} file(s) failed to import. Verified files were kept.",
+                            report.failed.len()
+                        ));
+                        state_clone.status_banner.set_revealed(true);
+                    } else {
+                        let mut msg = format!(
+                            "Imported {} item(s) to {}",
+                            report.imported_items,
+                            format_short_path(&dest_for_toast)
+                        );
+                        if report.skipped_items > 0 {
+                            msg.push_str(&format!(
+                                " · {} duplicate(s) skipped",
+                                report.skipped_items
+                            ));
+                        }
+                        if report.deleted_files > 0 {
+                            msg.push_str(&format!(
+                                " · {} original(s) deleted",
+                                report.deleted_files
+                            ));
+                        }
+                        let toast = adw::Toast::builder()
+                            .title(msg)
+                            .button_label("Open Folder")
+                            .build();
+                        let dest_uri = format!("file://{}", dest_for_toast.to_string_lossy());
+                        toast.connect_button_clicked(move |_| {
+                            let _ = gio::AppInfo::launch_default_for_uri(
+                                &dest_uri,
+                                gio::AppLaunchContext::NONE,
+                            );
+                        });
+                        state_clone.toast_overlay.add_toast(toast);
+                    }
+
+                    state_clone.browser.refresh_status();
+                    return glib::ControlFlow::Break;
+                }
+                Err(mpsc::TryRecvError::Empty) => return glib::ControlFlow::Continue,
+                Err(mpsc::TryRecvError::Disconnected) => return glib::ControlFlow::Break,
+            }
+        }
     });
 }
 
