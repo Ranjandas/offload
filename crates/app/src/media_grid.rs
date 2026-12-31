@@ -9,8 +9,8 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use offload_core::{
     CacheKey, CancelToken, CategorySummary, ExtractionPool, FileCategory, FileKind, FileTypeFilter,
-    MediaItem, Preview, SubfolderTemplate, ThumbnailCache, available_categories, extract_preview,
-    is_already_imported, narrow_item, resolve_destination_dir,
+    GphotoCamera, MediaItem, Preview, SubfolderTemplate, ThumbnailCache, available_categories,
+    extract_preview, is_already_imported, narrow_item, resolve_destination_dir,
 };
 
 use crate::sidebar::format_bytes;
@@ -92,7 +92,9 @@ pub struct MediaBrowser {
     dest_root: RefCell<PathBuf>,
     template: Cell<SubfolderTemplate>,
     device_name: RefCell<String>,
+    active_camera: RefCell<Option<Arc<GphotoCamera>>>,
     pool: Arc<ExtractionPool>,
+    camera_pool: Arc<ExtractionPool>,
     cache: Arc<ThumbnailCache>,
     cancel_token: RefCell<CancelToken>,
     generation: Cell<u64>,
@@ -108,6 +110,8 @@ impl MediaBrowser {
         let selection = gtk::MultiSelection::new(Some(store.clone()));
 
         let pool = Arc::new(ExtractionPool::with_default_workers());
+        // Single-worker pool for USB cameras so PTP thumbnail requests stay serialized.
+        let camera_pool = Arc::new(ExtractionPool::new(1));
         let cache = Arc::new(ThumbnailCache::open_default().unwrap_or_else(|_| {
             ThumbnailCache::new(
                 std::env::temp_dir().join("offload-thumbnails"),
@@ -137,7 +141,9 @@ impl MediaBrowser {
             dest_root: RefCell::new(default_dest),
             template: Cell::new(SubfolderTemplate::YearMonthDay),
             device_name: RefCell::new(String::new()),
+            active_camera: RefCell::new(None),
             pool,
+            camera_pool,
             cache,
             cancel_token: RefCell::new(CancelToken::new()),
             generation: Cell::new(0),
@@ -283,15 +289,22 @@ impl MediaBrowser {
         self.rebuild_model();
     }
 
-    pub fn set_items(&self, device_name: String, items: Vec<MediaItem>) {
+    pub fn set_items(
+        &self,
+        device_name: String,
+        items: Vec<MediaItem>,
+        camera: Option<Arc<GphotoCamera>>,
+    ) {
         // Immediately cancel any in-flight thumbnail extraction from previous device.
         self.cancel_token.borrow().cancel();
         self.pool.prune_cancelled();
+        self.camera_pool.prune_cancelled();
         *self.cancel_token.borrow_mut() = CancelToken::new();
         self.generation.set(self.generation.get() + 1);
         self.active_pictures.borrow_mut().clear();
 
         *self.device_name.borrow_mut() = device_name;
+        *self.active_camera.borrow_mut() = camera;
         let cats = available_categories(&items);
         self.type_filter.borrow_mut().prune_to(&cats);
         *self.available_types.borrow_mut() = cats;
@@ -403,6 +416,7 @@ impl MediaBrowser {
     pub fn cancel_pending(&self) {
         self.cancel_token.borrow().cancel();
         self.pool.prune_cancelled();
+        self.camera_pool.prune_cancelled();
     }
 
     fn rebuild_model(&self) {
@@ -467,20 +481,6 @@ impl MediaBrowser {
             .borrow_mut()
             .push((item_id.clone(), epoch, picture.clone()));
 
-        let source_path = entry
-            .item
-            .paired_jpeg
-            .as_ref()
-            .and_then(|j| j.path.clone())
-            .or_else(|| entry.item.primary.path.clone());
-        let Some(path) = source_path else {
-            return;
-        };
-
-        let file_size = entry.item.primary.size;
-        let mtime = entry.item.primary.modified;
-        let cache_key = CacheKey::new(&path.to_string_lossy(), file_size, mtime);
-
         if is_video {
             let _ = tx.send(ThumbResult {
                 item_id,
@@ -491,6 +491,57 @@ impl MediaBrowser {
             });
             return;
         }
+
+        let source_path = entry
+            .item
+            .paired_jpeg
+            .as_ref()
+            .and_then(|j| j.path.clone())
+            .or_else(|| entry.item.primary.path.clone());
+        let Some(path) = source_path else {
+            let Some(camera) = self.active_camera.borrow().clone() else {
+                return;
+            };
+            let target_file = entry
+                .item
+                .paired_jpeg
+                .clone()
+                .unwrap_or_else(|| entry.item.primary.clone());
+            let cache_key = CacheKey::new(&target_file.id, target_file.size, target_file.modified);
+
+            self.camera_pool.submit(token.clone(), move || {
+                if token.is_cancelled() {
+                    return;
+                }
+                if let Some(cached) = cache.get(&cache_key) {
+                    let _ = tx.send(ThumbResult {
+                        item_id,
+                        generation: epoch,
+                        jpeg_bytes: Some(cached),
+                        orientation: None,
+                        is_video: false,
+                    });
+                    return;
+                }
+                if let Ok(bytes) = camera.get_thumbnail(&target_file) {
+                    let _ = cache.insert(&cache_key, bytes.clone());
+                    if !token.is_cancelled() {
+                        let _ = tx.send(ThumbResult {
+                            item_id,
+                            generation: epoch,
+                            jpeg_bytes: Some(bytes),
+                            orientation: None,
+                            is_video: false,
+                        });
+                    }
+                }
+            });
+            return;
+        };
+
+        let file_size = entry.item.primary.size;
+        let mtime = entry.item.primary.modified;
+        let cache_key = CacheKey::new(&path.to_string_lossy(), file_size, mtime);
 
         // Fast memory/disk cache hit check happens off main thread inside the bounded pool.
         self.pool.submit(token.clone(), move || {

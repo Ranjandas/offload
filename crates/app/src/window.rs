@@ -503,7 +503,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
         let _ = tx.send(res);
     });
 
-    poll_scan_result(state, dev_name_for_ui, rx, false);
+    poll_scan_result(state, dev_name_for_ui, rx, None);
 }
 
 fn ensure_active_camera(state: &Rc<WindowState>, name: &str, port: &str) -> Arc<GphotoCamera> {
@@ -574,6 +574,7 @@ fn scan_usb_camera(
     group_raw: bool,
 ) {
     let dev_name_for_ui = dev_name.clone();
+    let cam_for_ui = Arc::clone(&camera);
     let (tx, rx) = mpsc::channel::<offload_core::Result<Vec<MediaItem>>>();
 
     thread::spawn(move || {
@@ -584,15 +585,16 @@ fn scan_usb_camera(
         let _ = tx.send(res);
     });
 
-    poll_scan_result(&state, dev_name_for_ui, rx, true);
+    poll_scan_result(&state, dev_name_for_ui, rx, Some(cam_for_ui));
 }
 
 fn poll_scan_result(
     state: &Rc<WindowState>,
     dev_name_for_ui: String,
     rx: mpsc::Receiver<offload_core::Result<Vec<MediaItem>>>,
-    is_usb_camera: bool,
+    camera: Option<Arc<GphotoCamera>>,
 ) {
+    let is_usb_camera = camera.is_some();
     let state_clone = Rc::clone(state);
     glib::timeout_add_local(Duration::from_millis(16), move || match rx.try_recv() {
         Ok(Ok(items)) => {
@@ -603,7 +605,7 @@ fn poll_scan_result(
             state_clone.status_hint_label.set_label("Ready");
             state_clone
                 .browser
-                .set_items(dev_name_for_ui.clone(), items);
+                .set_items(dev_name_for_ui.clone(), items, camera.clone());
             rebuild_filter_popover(&state_clone);
             glib::ControlFlow::Break
         }
@@ -708,6 +710,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
     state.import_bar.set_importing(true);
     state.status_hint_label.set_label("Importing…");
     if is_usb_camera {
+        state.browser.cancel_pending();
         state.sidebar.set_camera_polling_paused(true);
     }
 
