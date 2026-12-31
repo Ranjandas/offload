@@ -2,6 +2,8 @@
 
 **Offload** (`io.github.ranjandas.Offload`) is a minimalist, GNOME HIG–compliant desktop utility for importing photos and videos from mounted SD cards and USB-connected cameras on Linux.
 
+![Offload running in native GNOME Adwaita Light](../screenshots/offload-grid-light.png)
+
 Inspired by **macOS Image Capture**, Offload focuses on one job and does it reliably:
 
 - Browse large SD cards and USB cameras quickly with **embedded JPEG previews only** (zero full RAW decoding).

@@ -1,10 +1,21 @@
 [book]
-title = "Offload"
+title = "Offload User Guide"
 description = "Minimalist, GNOME HIG–compliant photo and video import utility for Linux"
 authors = ["Ranjandas"]
 language = "en"
 src = "src"
 
 [output.html]
+default-theme = "light"
+preferred-dark-theme = "coal"
+additional-css = ["theme/custom.css"]
 git-repository-url = "https://github.com/Ranjandas/offload"
 edit-url-template = "https://github.com/Ranjandas/offload/edit/main/docs/{path}"
+site-url = "/offload/docs/"
+no-section-label = true
+
+[output.html.fold]
+enable = false
+
+[output.html.search]
+enable = true
