@@ -40,14 +40,15 @@ Adw.PreferencesDialog preferences_dialog {
       title: "Per-Camera Presets";
       description: "Automatically applied when selecting a matching camera or SD card label";
 
-      Adw.ActionRow {
-        title: "Nikon Zf";
-        subtitle: "Matches \"Nikon Zf\" or \"NIKON_ZF\" → ~/Pictures/ZF";
-      }
+      [header-suffix]
+      Gtk.Button add_preset_btn {
+        icon-name: "list-add-symbolic";
+        tooltip-text: "Add Camera Preset";
+        valign: center;
 
-      Adw.ActionRow {
-        title: "Fujifilm X-T4";
-        subtitle: "Matches \"Fujifilm X-T4\" or \"XT4_CARD\" → ~/Pictures/X-T4";
+        styles [
+          "flat",
+        ]
       }
     }
 
