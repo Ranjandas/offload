@@ -46,8 +46,8 @@ fn main() {
     println!("cargo:rerun-if-changed={}", funnel_in.display());
     fs::copy(&funnel_in, &funnel_out).expect("failed to copy funnel-symbolic.svg to OUT_DIR");
 
-    let app_icon_128_dir = out_dir.join("icons/hicolor/128x128/apps");
-    let app_icon_512_dir = out_dir.join("icons/hicolor/512x512/apps");
+    let app_icon_128_dir = out_dir.join("icons/128x128/apps");
+    let app_icon_512_dir = out_dir.join("icons/512x512/apps");
     fs::create_dir_all(&app_icon_128_dir).expect("failed to create 128px app icon dir");
     fs::create_dir_all(&app_icon_512_dir).expect("failed to create 512px app icon dir");
 

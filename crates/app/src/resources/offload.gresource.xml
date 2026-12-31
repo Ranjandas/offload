@@ -6,8 +6,8 @@
     <file preprocess="xml-stripblanks">ui/empty_state.ui</file>
     <file preprocess="xml-stripblanks">ui/preferences.ui</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/funnel-symbolic.svg</file>
-    <file>icons/hicolor/128x128/apps/io.github.ranjandas.Offload.png</file>
-    <file>icons/hicolor/512x512/apps/io.github.ranjandas.Offload.png</file>
+    <file>icons/128x128/apps/io.github.ranjandas.Offload.png</file>
+    <file>icons/512x512/apps/io.github.ranjandas.Offload.png</file>
     <file>style.css</file>
   </gresource>
 </gresources>
