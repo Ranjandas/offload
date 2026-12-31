@@ -183,7 +183,7 @@
               <code>.NEF</code>, and TIFF-based RAW files.
             </p>
             <ul class="check-list">
-              <li>Direct offset reads for Fujifilm <code>FUJIFILMCCD-RAW</code> headers</li>
+              <li>Direct offset reads for <code>.RAF</code> (<code>FUJIFILMCCD-RAW</code>) headers</li>
               <li>Cycle-guarded TIFF IFD walker for <code>.NEF</code>, <code>.ARW</code>, <code>.CR2</code>, <code>.DNG</code>, and more</li>
               <li>Bounded LRU memory &amp; disk thumbnail cache</li>
               <li>Lazy sequential fetching for USB-connected cameras</li>
@@ -215,7 +215,7 @@
               volume labels to route imports straight to the right folder and date template.
             </p>
             <ul class="check-list">
-              <li>GSettings-backed presets for Nikon Zf, Fujifilm X-T4, or any camera</li>
+              <li>GSettings-backed presets for any camera body or SD card</li>
               <li>Subfolder templates like <code>YYYY/MM/DD</code> or <code>Camera/YYYY-MM</code></li>
               <li>Quick Presets menu right in the import bar</li>
               <li>Dynamic file-type filtering and live <strong>Hide already imported</strong> toggle</li>
@@ -314,8 +314,9 @@
           <article class="card">
             <h3>SD cards &amp; USB cameras</h3>
             <p>
-              Auto-detects removable drives via GIO and connects to USB cameras through a
-              <code>gphoto2</code> backend. Verified on Nikon Zf and Fujifilm X-T4.
+              Auto-detects removable drives via GIO and USB cameras via background
+              <code>gphoto2</code> polling. Automatically unmounts competing GVFS camera mounts,
+              serializes PTP requests, and caches lazy thumbnails.
             </p>
           </article>
           <article class="card">
@@ -417,7 +418,7 @@ meson setup _build && meson compile -C _build</code></pre>
             </a>
             <a class="doc-link-card" href="./docs/cameras.html">
               <strong>Cameras &amp; SD Cards</strong>
-              <span>Nikon Zf, Fujifilm X-T4, gphoto2, and presets</span>
+              <span>SD cards, USB cameras via gphoto2, and presets</span>
             </a>
             <a class="doc-link-card" href="./docs/how-it-works.html">
               <strong>How It Works</strong>

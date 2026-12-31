@@ -4,9 +4,10 @@
 
 Many Linux photo apps spike to gigabytes of RAM because they invoke full parallel RAW demosaicing (`libraw`) just to draw small thumbnails. Offload **never** decodes RAW sensor data:
 
-- **Fujifilm `.RAF`**: Reads the embedded JPEG offset and length directly from the `FUJIFILMCCD-RAW` header and seeks straight to those bytes.
-- **Nikon `.NEF` & TIFF-based RAWs** (`.ARW`, `.CR2`, `.DNG`, `.ORF`, `.RW2`, `.PEF`, `.SRW`): Walks TIFF IFD0, `SubIFDs`, and `ExifIFD` with cycle/depth/size guards to pick the largest embedded JPEG preview.
+- **`.RAF` (Fujifilm RAW)**: Reads the embedded JPEG offset and length directly from the `FUJIFILMCCD-RAW` header and seeks straight to those bytes.
+- **TIFF-based RAWs** (`.NEF`, `.ARW`, `.CR2`, `.DNG`, `.ORF`, `.RW2`, `.PEF`, `.SRW`): Walks TIFF IFD0, `SubIFDs`, and `ExifIFD` with cycle/depth/size guards to pick the largest embedded JPEG preview.
 - **Video (`.MOV`, `.MP4`)**: Shows a lightweight placeholder badge in MVP.
+- **USB cameras (`gphoto2`)**: Detects cameras via `gphoto2 --auto-detect` in the background (pausing during active scans/imports), unmounts competing `gphoto2://` / `mtp://` GVFS mounts before claiming the port, and fetches thumbnails lazily on a dedicated single-worker queue guarded by a per-camera mutex. Because `gphoto2 --get-thumbnail` prepends `thumb_` to `--filename`, Offload resolves the saved path from `Saving file as <path>`, caches the JPEG bytes, and removes temp files immediately.
 
 ## Atomic Imports & Delete Safety
 
