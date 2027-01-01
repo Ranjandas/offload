@@ -10,8 +10,17 @@ permissions:
   contents: write
 
 jobs:
-  build-and-publish:
-    runs-on: ubuntu-latest
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
@@ -45,32 +54,50 @@ jobs:
       - name: Build Flatpak and export bundle
         run: |
           flatpak-builder --user --repo=flatpak-repo --force-clean \
+            --arch="${{ matrix.arch }}" \
             .flatpak-build \
             packaging/flatpak/io.github.ranjandas.Offload.yml
           flatpak build-bundle \
+            --arch="${{ matrix.arch }}" \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
             flatpak-repo \
-            offload.flatpak \
+            "offload-${{ matrix.arch }}.flatpak" \
             io.github.ranjandas.Offload
 
       - name: Upload Flatpak bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: offload-flatpak
-          path: offload.flatpak
+          name: offload-flatpak-${{ matrix.arch }}
+          path: offload-${{ matrix.arch }}.flatpak
 
-      - name: Attach bundle to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  publish:
+    name: Release & Publish
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Flatpak bundle artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: offload-flatpak-*
+          merge-multiple: true
+          path: bundles
+
+      - name: Attach bundles to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: offload.flatpak
+          files: bundles/offload-*.flatpak
 
-      - name: Dispatch publish event to Ranjandas/flatpak-repo
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Dispatch publish events to Ranjandas/flatpak-repo
         env:
           GH_TOKEN: ${{ secrets.FLATPAK_REPO_DISPATCH_TOKEN }}
         run: |
-          BUNDLE_URL="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/offload.flatpak"
-          gh api repos/Ranjandas/flatpak-repo/dispatches \
-            -f event_type=publish-flatpak \
-            -f "client_payload[bundle_url]=${BUNDLE_URL}"
+          for bundle in bundles/offload-*.flatpak; do
+            name="$(basename "$bundle")"
+            BUNDLE_URL="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${name}"
+            echo "Dispatching ${BUNDLE_URL}"
+            gh api repos/Ranjandas/flatpak-repo/dispatches \
+              -f event_type=publish-flatpak \
+              -f "client_payload[bundle_url]=${BUNDLE_URL}"
+          done
