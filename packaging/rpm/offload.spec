@@ -1,5 +1,5 @@
 Name:           offload
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Minimalist GNOME photo and video import utility
 
@@ -54,5 +54,8 @@ appstream-util validate-relax --nonet %{buildroot}%{_datadir}/metainfo/io.github
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.ranjandas.Offload-symbolic.svg
 
 %changelog
+* Fri Jan 01 2027 Ranjandas <ranjandas@users.noreply.github.com> - 0.1.1-1
+- Add multi-arch (x86_64 and aarch64) Flatpak builds and self-hosted repo publishing
+
 * Thu Dec 31 2026 Ranjandas <ranjandas@users.noreply.github.com> - 0.1.0-1
 - Initial release packaging
