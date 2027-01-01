@@ -24,7 +24,16 @@
   <url type="bugtracker">https://github.com/Ranjandas/offload/issues</url>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="@version@" date="2026-12-31">
+    <release version="@version@" date="2027-01-01">
+      <description>
+        <p>Multi-arch Flatpak release published to flatpak.ranjandas.me.</p>
+        <ul>
+          <li>Added x86_64 and aarch64 Flatpak builds and automatic repository publishing</li>
+          <li>Updated installation documentation for the self-hosted Flatpak repository</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-31">
       <description>
         <p>First release of Offload.</p>
         <ul>
