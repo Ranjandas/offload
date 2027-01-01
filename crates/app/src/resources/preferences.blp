@@ -9,65 +9,63 @@ Adw.PreferencesDialog preferences_dialog {
     icon-name: "preferences-system-symbolic";
 
     Adw.PreferencesGroup {
-      title: "Import Defaults";
+      title: "Importing";
 
       Adw.ActionRow default_folder_row {
-        title: "Default Import Folder";
-        subtitle: "Used when no per-camera preset matches";
+        title: "Default _Folder";
+        subtitle: "Used when a camera has no folder of its own";
+        use-underline: true;
+        activatable: true;
 
         [suffix]
-        Gtk.Button default_folder_btn {
-          label: "~/Pictures";
-          valign: center;
+        Gtk.Label default_folder_label {
+          ellipsize: middle;
+          max-width-chars: 24;
+        }
+
+        [suffix]
+        Gtk.Image {
+          icon-name: "go-next-symbolic";
+          accessible-role: presentation;
         }
       }
 
       Adw.ComboRow default_template_row {
-        title: "Default Subfolder Template";
-        subtitle: "Uses EXIF DateTimeOriginal (fallback to file mtime)";
-        model: Gtk.StringList {
-          strings [
-            "None (flat folder)",
-            "YYYY/MM",
-            "YYYY/MM/DD",
-            "Camera/YYYY-MM",
-          ]
-        };
+        title: "_Sort Into Folders By";
+        subtitle: "Uses the date each photo was taken";
+        use-underline: true;
       }
     }
 
     Adw.PreferencesGroup presets_group {
-      title: "Per-Camera Presets";
-      description: "Automatically applied when selecting a matching camera or SD card label";
+      title: "Cameras";
+      description: "Give a camera or memory card its own import folder";
 
-      [header-suffix]
-      Gtk.Button add_preset_btn {
-        icon-name: "list-add-symbolic";
-        tooltip-text: "Add Camera Preset";
-        valign: center;
-
-        styles [
-          "flat",
-        ]
+      Adw.ButtonRow add_preset_row {
+        title: "_Add Camera…";
+        start-icon-name: "list-add-symbolic";
+        use-underline: true;
       }
     }
 
     Adw.PreferencesGroup {
-      title: "Browsing &amp; Display";
+      title: "Photos";
 
       Adw.SwitchRow group_raw_row {
-        title: "Group RAW + JPEG Pairs";
-        subtitle: "Combine matching stems into one tile and import/delete as a unit";
+        title: "_Group RAW and JPEG Pairs";
+        subtitle: "Shows both files as one photo, and imports and deletes them together";
+        use-underline: true;
         active: true;
       }
     }
 
     Adw.PreferencesGroup {
-      title: "Thumbnail Cache";
+      title: "Thumbnails";
 
       Adw.ComboRow cache_limit_row {
-        title: "Disk Cache Limit";
-        subtitle: "Stored in ~/.cache/offload/thumbnails (LRU eviction)";
+        title: "Storage _Limit";
+        subtitle: "Calculating…";
+        use-underline: true;
         model: Gtk.StringList {
           strings [
             "128 MB",
@@ -78,15 +76,9 @@ Adw.PreferencesDialog preferences_dialog {
         };
       }
 
-      Adw.ActionRow cache_usage_row {
-        title: "Cached Previews";
-        subtitle: "Calculating…";
-
-        [suffix]
-        Gtk.Button clear_cache_btn {
-          label: "Clear Cache";
-          valign: center;
-        }
+      Adw.ButtonRow clear_cache_row {
+        title: "_Clear Thumbnails";
+        use-underline: true;
       }
     }
   }

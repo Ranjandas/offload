@@ -38,12 +38,3 @@
   background-color: alpha(#141416, 0.76);
   color: #57e389;
 }
-
-.delete-warning-pill {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 99px;
-  background-color: alpha(@destructive_bg_color, 0.16);
-  color: @destructive_color;
-}

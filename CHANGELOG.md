@@ -13,8 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Simplified the header bar to follow the GNOME guidelines: the main menu sits above the device list, Filter and the view switch are plain icons, and Select All is in a menu.
 - `Ctrl+A` now only selects. It no longer clears the selection when everything is selected.
-- Replaced technical terms in the main window with everyday words.
+- Replaced technical terms with everyday words.
+- Import options open in a dialog instead of a popover.
+- Removing a camera's import folder in Preferences can be undone.
 - Offload now needs libadwaita 1.8 (GNOME 49) or later.
+
+### Fixed
+- The default subfolder and thumbnail storage limit chosen in Preferences are now applied. They were saved but ignored.
+- Fixed a crash when changing Group RAW and JPEG Pairs, or pressing Retry, with a device open.
+- Messages are no longer blank when a device or folder name contains `&` or `<`.
 
 ## [0.1.1] - 2027-01-01
 

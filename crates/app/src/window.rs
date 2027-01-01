@@ -206,14 +206,18 @@ pub fn build_and_present(app: &adw::Application) {
     });
     let _ = state_slot.set(Rc::clone(&state));
 
+    // Apply saved preferences now that bar callbacks can reach the window state.
+    state
+        .import_bar
+        .set_template(preferences::load_default_template());
+    if let Some(limit) = preferences::load_cache_limit_bytes() {
+        state.browser.set_disk_cache_limit(limit);
+    }
+
     let state_retry = Rc::clone(&state);
     status_banner.connect_button_clicked(move |_| match state_retry.banner_action.get() {
         BannerAction::RetryFailed => retry_failed_items(&state_retry),
-        BannerAction::RetryDevice => {
-            if let Some(dev) = state_retry.active_device.borrow().clone() {
-                on_device_selected(&state_retry, dev);
-            }
-        }
+        BannerAction::RetryDevice => rescan_active_device(&state_retry),
     });
 
     let select_all_action = gio::SimpleAction::new("select-all", None);
@@ -371,7 +375,6 @@ fn wire_actions(state: &Rc<WindowState>) {
     let prefs_action = gio::SimpleAction::new("preferences", None);
     let state_prefs = Rc::clone(state);
     prefs_action.connect_activate(move |_, _| {
-        let opts = state_prefs.import_bar.current_options();
         let cache_stats = state_prefs.browser.cache_stats();
         let group_raw = state_prefs.group_raw_jpeg.get();
         let default_folder = state_prefs.default_import_folder.borrow().clone();
@@ -381,12 +384,12 @@ fn wire_actions(state: &Rc<WindowState>) {
         let s3 = Rc::clone(&state_prefs);
         let s4 = Rc::clone(&state_prefs);
         let s5 = Rc::clone(&state_prefs);
+        let s6 = Rc::clone(&state_prefs);
         preferences::present_preferences(
             &state_prefs.window,
-            &state_prefs.toast_overlay,
             PreferencesState {
                 default_folder,
-                current_template: opts.template,
+                current_template: preferences::load_default_template(),
                 group_raw_jpeg: group_raw,
                 presets,
                 cache_stats,
@@ -394,9 +397,7 @@ fn wire_actions(state: &Rc<WindowState>) {
             PreferencesCallbacks {
                 on_group_raw_changed: Box::new(move |enabled| {
                     s1.group_raw_jpeg.set(enabled);
-                    if let Some(dev) = s1.active_device.borrow().clone() {
-                        on_device_selected(&s1, dev);
-                    }
+                    rescan_active_device(&s1);
                 }),
                 on_clear_cache: Box::new(move || s2.browser.clear_cache()),
                 on_cache_limit_changed: Box::new(move |bytes| {
@@ -408,7 +409,9 @@ fn wire_actions(state: &Rc<WindowState>) {
                     s4.import_bar.set_presets(&presets, &path);
                     s4.import_bar.set_destination(path);
                 }),
-                on_default_template_changed: Box::new(|_| {}),
+                on_default_template_changed: Box::new(move |template| {
+                    s6.import_bar.set_template(template);
+                }),
                 on_presets_changed: Box::new(move |updated| {
                     let default_folder = s5.default_import_folder.borrow().clone();
                     s5.import_bar.set_presets(&updated, &default_folder);
@@ -443,6 +446,14 @@ fn open_folder_dialog(state: &Rc<WindowState>) {
             }
         },
     );
+}
+
+fn rescan_active_device(state: &Rc<WindowState>) {
+    // Bind first so the borrow ends before `on_device_selected` borrows mutably.
+    let active = state.active_device.borrow().clone();
+    if let Some(dev) = active {
+        on_device_selected(state, dev);
+    }
 }
 
 fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
@@ -831,6 +842,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                         }
                         let toast = adw::Toast::builder()
                             .title(msg)
+                            .use_markup(false)
                             .button_label("Open Folder")
                             .build();
                         let dest_uri = format!("file://{}", dest_for_toast.to_string_lossy());
@@ -924,6 +936,11 @@ fn rebuild_filter_popover(state: &Rc<WindowState>) {
     update_filter_indicator(state);
 }
 
+/// A toast whose text may hold a device name, which must not be parsed as markup.
+fn text_toast(text: &str) -> adw::Toast {
+    adw::Toast::builder().title(text).use_markup(false).build()
+}
+
 fn clear_active_device(state: &Rc<WindowState>) {
     state.browser.cancel_pending();
     if let Some(token) = state.import_cancel.borrow().as_ref() {
@@ -954,7 +971,7 @@ fn on_device_removed(state: &Rc<WindowState>, device_id: &str) {
         clear_active_device(state);
         state
             .toast_overlay
-            .add_toast(adw::Toast::new(&format!("{name} disconnected")));
+            .add_toast(text_toast(&format!("{name} disconnected")));
     }
 }
 
@@ -972,7 +989,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
         }
         state
             .toast_overlay
-            .add_toast(adw::Toast::new(&format!("{name} can be unplugged")));
+            .add_toast(text_toast(&format!("{name} can be unplugged")));
         return;
     }
 
@@ -994,7 +1011,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
                 if is_active {
                     clear_active_device(&state_clone);
                 }
-                toast_overlay.add_toast(adw::Toast::new(&format!("{name} can be removed")));
+                toast_overlay.add_toast(text_toast(&format!("{name} can be removed")));
             }
             Err(err) => {
                 banner.set_title(&format!("Could not eject {name}: {err}"));

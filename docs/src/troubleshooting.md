@@ -22,4 +22,4 @@ RUST_LOG=debug offload
 
 ## Clearing the Thumbnail Cache
 
-Open **Preferences** (`Ctrl+,`) → **Thumbnail Cache** → **Clear Cache**, or delete `~/.cache/offload/thumbnails`.
+Open **Preferences** (`Ctrl+,`) → **Clear Thumbnails**, or delete `~/.cache/offload/thumbnails`.

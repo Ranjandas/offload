@@ -22,21 +22,21 @@ Any camera supported by `libgphoto2` appears automatically under **Cameras (USB)
 - **Atomic verified imports:** Full files stream directly to disk via `gp_file_new_from_fd` into Offload's `.<name>.part` + `sync_data()` + **BLAKE3** verification pipeline.
 - Check whether your OS sees the camera by running `gphoto2 --auto-detect`.
 
-## Per-Camera Presets
+## Camera Folders
 
-Offload does not ship hardcoded camera presets by default. Instead, configure your own rules in **Preferences → Per-Camera Presets** (stored in GSettings under `camera-presets`).
+Offload does not ship hardcoded camera presets by default. Instead, configure your own rules in **Preferences → Cameras** (stored in GSettings under `camera-presets`).
 
 Each preset has:
 
-- **Preset Name** — label shown in Preferences and the **Quick Presets** popover.
-- **Match Pattern** — comma-separated, case-insensitive substrings matched against the camera's USB model name or SD card volume label.
-- **Destination Folder** — root folder automatically selected when a matching device is chosen (non-matching devices fall back to your **Default Import Folder**).
+- **Name** — shown in Preferences and in the import folder menu.
+- **Camera or Card Names** — comma-separated, case-insensitive substrings matched against the camera's USB model name or SD card volume label.
+- **Import Folder** — root folder automatically selected when a matching device is chosen (non-matching devices fall back to your **Default Folder**).
 
-When multiple presets match, the first matching preset in the list wins. Presets also appear directly in the import bar's **Quick Presets** menu alongside your default folder.
+When multiple presets match, the first matching preset in the list wins. Presets also appear directly in the import folder menu alongside your default folder.
 
 ### Example Presets
 
-| Preset Name | Match Pattern | Destination Folder |
+| Name | Camera or Card Names | Import Folder |
 | :--- | :--- | :--- |
 | Primary Camera | `PRIMARY_SD, My Camera` | `~/Pictures/Primary` |
 | Travel Camera | `TRAVEL_CARD, Compact` | `~/Pictures/Travel` |

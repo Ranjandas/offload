@@ -7,10 +7,11 @@ use gtk::gio;
 use gtk::glib;
 use offload_core::{APP_ID, CameraPreset, SubfolderTemplate};
 
-use crate::import_bar::format_short_path;
+use crate::import_bar::{count_label, format_short_path, template_model};
 use crate::sidebar::format_bytes;
 
 const CACHE_LIMIT_OPTIONS_MB: [u32; 4] = [128, 256, 512, 1024];
+const NOTHING_STORED: &str = "Nothing stored";
 
 /// Look up the app's `GSettings` safely (returns `None` when running uninstalled
 /// without compiled schemas on `GSETTINGS_SCHEMA_DIR`).
@@ -71,6 +72,19 @@ pub fn load_default_import_folder() -> Option<PathBuf> {
     }
 }
 
+/// Load the configured default subfolder template.
+pub fn load_default_template() -> SubfolderTemplate {
+    load_settings()
+        .map(|s| SubfolderTemplate::from_id(&s.string("subfolder-template")))
+        .unwrap_or_default()
+}
+
+/// Load the configured thumbnail storage limit in bytes.
+pub fn load_cache_limit_bytes() -> Option<u64> {
+    let mb = load_settings()?.uint("thumbnail-cache-limit-mb");
+    Some(u64::from(mb) * 1024 * 1024)
+}
+
 pub struct PreferencesState {
     pub default_folder: PathBuf,
     pub current_template: SubfolderTemplate,
@@ -90,7 +104,6 @@ pub struct PreferencesCallbacks {
 
 pub fn present_preferences(
     parent: &adw::ApplicationWindow,
-    toast_overlay: &adw::ToastOverlay,
     initial: PreferencesState,
     callbacks: PreferencesCallbacks,
 ) {
@@ -105,42 +118,39 @@ pub fn present_preferences(
     let dialog: adw::PreferencesDialog = builder
         .object("preferences_dialog")
         .expect("preferences_dialog missing");
-    let default_folder_btn: gtk::Button = builder
-        .object("default_folder_btn")
-        .expect("default_folder_btn missing");
+    let default_folder_row: adw::ActionRow = builder
+        .object("default_folder_row")
+        .expect("default_folder_row missing");
+    let default_folder_label: gtk::Label = builder
+        .object("default_folder_label")
+        .expect("default_folder_label missing");
     let default_template_row: adw::ComboRow = builder
         .object("default_template_row")
         .expect("default_template_row missing");
     let presets_group: adw::PreferencesGroup = builder
         .object("presets_group")
         .expect("presets_group missing");
-    let add_preset_btn: gtk::Button = builder
-        .object("add_preset_btn")
-        .expect("add_preset_btn missing");
+    let add_preset_row: adw::ButtonRow = builder
+        .object("add_preset_row")
+        .expect("add_preset_row missing");
     let group_raw_row: adw::SwitchRow = builder
         .object("group_raw_row")
         .expect("group_raw_row missing");
     let cache_limit_row: adw::ComboRow = builder
         .object("cache_limit_row")
         .expect("cache_limit_row missing");
-    let cache_usage_row: adw::ActionRow = builder
-        .object("cache_usage_row")
-        .expect("cache_usage_row missing");
-    let clear_cache_btn: gtk::Button = builder
-        .object("clear_cache_btn")
-        .expect("clear_cache_btn missing");
+    let clear_cache_row: adw::ButtonRow = builder
+        .object("clear_cache_row")
+        .expect("clear_cache_row missing");
 
     let settings = load_settings();
     let callbacks = Rc::new(callbacks);
     let presets_state = Rc::new(RefCell::new(presets));
     let preset_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
 
-    default_folder_btn.set_label(&format_short_path(&default_folder));
-    let tmpl_idx = SubfolderTemplate::ALL
-        .iter()
-        .position(|&t| t == current_template)
-        .unwrap_or(2) as u32;
-    default_template_row.set_selected(tmpl_idx);
+    default_folder_label.set_label(&format_short_path(&default_folder));
+    default_template_row.set_model(Some(&template_model()));
+    default_template_row.set_selected(current_template.index());
     group_raw_row.set_active(group_raw_jpeg);
 
     let current_limit_mb = settings
@@ -153,16 +163,22 @@ pub fn present_preferences(
         .unwrap_or(1) as u32;
     cache_limit_row.set_selected(limit_idx);
 
-    cache_usage_row.set_subtitle(&format!(
-        "{} used across {} thumbnail(s)",
-        format_bytes(cache_stats.bytes_used),
-        cache_stats.item_count
-    ));
+    if cache_stats.item_count == 0 {
+        cache_limit_row.set_subtitle(NOTHING_STORED);
+    } else {
+        cache_limit_row.set_subtitle(&format!(
+            "{} used by {}",
+            format_bytes(cache_stats.bytes_used),
+            count_label(cache_stats.item_count, "thumbnail", "thumbnails")
+        ));
+    }
+    clear_cache_row.set_sensitive(cache_stats.item_count > 0);
 
     // Initial preset list render
     rebuild_preset_rows(
         &dialog,
         &presets_group,
+        &add_preset_row,
         &preset_rows,
         &presets_state,
         &settings,
@@ -173,12 +189,14 @@ pub fn present_preferences(
     {
         let dlg = dialog.clone();
         let group = presets_group.clone();
+        let add_row = add_preset_row.clone();
         let rows = Rc::clone(&preset_rows);
         let state = Rc::clone(&presets_state);
         let settings = settings.clone();
         let cbs = Rc::clone(&callbacks);
-        add_preset_btn.connect_clicked(move |_| {
+        add_preset_row.connect_activated(move |_| {
             let group = group.clone();
+            let add_row = add_row.clone();
             let rows = Rc::clone(&rows);
             let state = Rc::clone(&state);
             let settings = settings.clone();
@@ -193,7 +211,15 @@ pub fn present_preferences(
                     }
                     (cbs.on_presets_changed)(list.clone());
                 }
-                rebuild_preset_rows(&dlg_for_rebuild, &group, &rows, &state, &settings, &cbs);
+                rebuild_preset_rows(
+                    &dlg_for_rebuild,
+                    &group,
+                    &add_row,
+                    &rows,
+                    &state,
+                    &settings,
+                    &cbs,
+                );
             });
         });
     }
@@ -201,22 +227,22 @@ pub fn present_preferences(
     // Default import folder picker
     {
         let win = parent.clone();
-        let btn = default_folder_btn.clone();
+        let label = default_folder_label.clone();
         let cbs = Rc::clone(&callbacks);
         let settings = settings.clone();
-        default_folder_btn.connect_clicked(move |_| {
+        default_folder_row.connect_activated(move |_| {
             let chooser = gtk::FileDialog::builder()
-                .title("Select Default Import Folder")
+                .title("Choose Default Folder")
                 .modal(true)
                 .build();
-            let btn = btn.clone();
+            let label = label.clone();
             let cbs = Rc::clone(&cbs);
             let settings = settings.clone();
             chooser.select_folder(Some(&win), gio::Cancellable::NONE, move |res| {
                 if let Ok(file) = res
                     && let Some(path) = file.path()
                 {
-                    btn.set_label(&format_short_path(&path));
+                    label.set_label(&format_short_path(&path));
                     if let Some(s) = &settings {
                         let _ = s.set_string("default-import-folder", &path.to_string_lossy());
                     }
@@ -274,15 +300,17 @@ pub fn present_preferences(
     // Clear cache button
     {
         let cbs = Rc::clone(&callbacks);
-        let usage = cache_usage_row.clone();
-        let toasts = toast_overlay.clone();
-        clear_cache_btn.connect_clicked(move |_| match (cbs.on_clear_cache)() {
+        let usage = cache_limit_row.clone();
+        let dlg = dialog.clone();
+        clear_cache_row.connect_activated(move |row| match (cbs.on_clear_cache)() {
             Ok(()) => {
-                usage.set_subtitle("0 B used across 0 thumbnail(s)");
-                toasts.add_toast(adw::Toast::new("Thumbnail cache cleared"));
+                usage.set_subtitle(NOTHING_STORED);
+                row.set_sensitive(false);
+                dlg.add_toast(adw::Toast::new("Thumbnails cleared"));
             }
             Err(err) => {
-                toasts.add_toast(adw::Toast::new(&format!("Failed to clear cache: {err}")));
+                tracing::warn!("Clearing thumbnails failed: {err}");
+                dlg.add_toast(adw::Toast::new("Could not clear thumbnails"));
             }
         });
     }
@@ -293,6 +321,7 @@ pub fn present_preferences(
 fn rebuild_preset_rows(
     dialog: &adw::PreferencesDialog,
     group: &adw::PreferencesGroup,
+    add_row: &adw::ButtonRow,
     rows: &Rc<RefCell<Vec<gtk::Widget>>>,
     presets_state: &Rc<RefCell<Vec<CameraPreset>>>,
     settings: &Option<gio::Settings>,
@@ -302,20 +331,12 @@ fn rebuild_preset_rows(
         group.remove(&widget);
     }
 
-    let snapshot = presets_state.borrow().clone();
-    if snapshot.is_empty() {
-        let empty_row = adw::ActionRow::builder()
-            .title("No presets configured")
-            .subtitle("Use + to auto-route matching cameras or SD cards to a folder")
-            .build();
-        group.add(&empty_row);
-        rows.borrow_mut().push(empty_row.upcast());
-        return;
-    }
+    // Keep the add button as the last row.
+    group.remove(add_row);
 
+    let snapshot = presets_state.borrow().clone();
     for (idx, preset) in snapshot.into_iter().enumerate() {
-        let dest_short = format_short_path(&preset.destination);
-        let subtitle = format!("Matches \"{}\" → {}", preset.pattern, dest_short);
+        let subtitle = format_short_path(&preset.destination);
 
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&preset.name))
@@ -330,7 +351,7 @@ fn rebuild_preset_rows(
 
         let edit_btn = gtk::Button::builder()
             .icon_name("document-edit-symbolic")
-            .tooltip_text("Edit Preset")
+            .tooltip_text("Edit")
             .css_classes(["flat", "circular"])
             .build();
         edit_btn.update_property(&[gtk::accessible::Property::Label(&format!(
@@ -340,7 +361,7 @@ fn rebuild_preset_rows(
 
         let delete_btn = gtk::Button::builder()
             .icon_name("user-trash-symbolic")
-            .tooltip_text("Remove Preset")
+            .tooltip_text("Remove")
             .css_classes(["flat", "circular"])
             .build();
         delete_btn.update_property(&[gtk::accessible::Property::Label(&format!(
@@ -356,6 +377,7 @@ fn rebuild_preset_rows(
         {
             let dlg = dialog.clone();
             let group = group.clone();
+            let add_row = add_row.clone();
             let rows = Rc::clone(rows);
             let state = Rc::clone(presets_state);
             let settings = settings.clone();
@@ -363,6 +385,7 @@ fn rebuild_preset_rows(
             let existing = preset.clone();
             edit_btn.connect_clicked(move |_| {
                 let group = group.clone();
+                let add_row = add_row.clone();
                 let rows = Rc::clone(&rows);
                 let state = Rc::clone(&state);
                 let settings = settings.clone();
@@ -379,7 +402,15 @@ fn rebuild_preset_rows(
                         }
                         (cbs.on_presets_changed)(list.clone());
                     }
-                    rebuild_preset_rows(&dlg_for_rebuild, &group, &rows, &state, &settings, &cbs);
+                    rebuild_preset_rows(
+                        &dlg_for_rebuild,
+                        &group,
+                        &add_row,
+                        &rows,
+                        &state,
+                        &settings,
+                        &cbs,
+                    );
                 });
             });
         }
@@ -388,28 +419,63 @@ fn rebuild_preset_rows(
         {
             let dlg = dialog.clone();
             let group = group.clone();
+            let add_row = add_row.clone();
             let rows = Rc::clone(rows);
             let state = Rc::clone(presets_state);
             let settings = settings.clone();
             let cbs = Rc::clone(callbacks);
             delete_btn.connect_clicked(move |_| {
-                {
+                let removed = {
                     let mut list = state.borrow_mut();
-                    if idx < list.len() {
-                        list.remove(idx);
+                    if idx >= list.len() {
+                        return;
                     }
+                    let removed = list.remove(idx);
                     if let Some(s) = &settings {
                         save_camera_presets(s, &list);
                     }
                     (cbs.on_presets_changed)(list.clone());
+                    removed
+                };
+
+                let toast = adw::Toast::builder()
+                    .title(glib::markup_escape_text(&format!(
+                        "{} removed",
+                        removed.name
+                    )))
+                    .button_label("_Undo")
+                    .build();
+                {
+                    let dlg = dlg.clone();
+                    let group = group.clone();
+                    let add_row = add_row.clone();
+                    let rows = Rc::clone(&rows);
+                    let state = Rc::clone(&state);
+                    let settings = settings.clone();
+                    let cbs = Rc::clone(&cbs);
+                    toast.connect_button_clicked(move |_| {
+                        {
+                            let mut list = state.borrow_mut();
+                            let at = idx.min(list.len());
+                            list.insert(at, removed.clone());
+                            if let Some(s) = &settings {
+                                save_camera_presets(s, &list);
+                            }
+                            (cbs.on_presets_changed)(list.clone());
+                        }
+                        rebuild_preset_rows(&dlg, &group, &add_row, &rows, &state, &settings, &cbs);
+                    });
                 }
-                rebuild_preset_rows(&dlg, &group, &rows, &state, &settings, &cbs);
+                dlg.add_toast(toast);
+                rebuild_preset_rows(&dlg, &group, &add_row, &rows, &state, &settings, &cbs);
             });
         }
 
         group.add(&row);
         rows.borrow_mut().push(row.upcast());
     }
+
+    group.add(add_row);
 }
 
 fn present_preset_editor<F>(
@@ -421,11 +487,7 @@ fn present_preset_editor<F>(
 {
     let is_edit = existing.is_some();
     let editor = adw::Dialog::builder()
-        .title(if is_edit {
-            "Edit Camera Preset"
-        } else {
-            "Add Camera Preset"
-        })
+        .title(if is_edit { "Edit Camera" } else { "Add Camera" })
         .content_width(420)
         .build();
 
@@ -443,12 +505,12 @@ fn present_preset_editor<F>(
     header.pack_end(&save_btn);
 
     let name_row = adw::EntryRow::builder()
-        .title("Preset Name")
+        .title("Name")
         .text(existing.map(|p| p.name.as_str()).unwrap_or(""))
         .build();
 
     let pattern_row = adw::EntryRow::builder()
-        .title("Match Pattern (comma-separated)")
+        .title("Camera or Card Names")
         .text(existing.map(|p| p.pattern.as_str()).unwrap_or(""))
         .build();
 
@@ -464,15 +526,12 @@ fn present_preset_editor<F>(
         .valign(gtk::Align::Center)
         .build();
 
-    let dest_row = adw::ActionRow::builder()
-        .title("Destination Folder")
-        .subtitle("Where matching imports are saved")
-        .build();
+    let dest_row = adw::ActionRow::builder().title("Import Folder").build();
     dest_row.add_suffix(&dest_btn);
     dest_row.set_activatable_widget(Some(&dest_btn));
 
     let group = adw::PreferencesGroup::builder()
-        .description("Matches case-insensitively against a camera's USB model name or SD card volume label. Examples: \"Nikon Zf, NIKON_ZF\" or \"EOS R5, EOS_DIGITAL\".")
+        .description("Used when the connected camera or memory card has one of these names. Separate names with commas, such as “Nikon Zf, NIKON_ZF”.")
         .build();
     group.add(&name_row);
     group.add(&pattern_row);
@@ -517,7 +576,7 @@ fn present_preset_editor<F>(
         let update = Rc::clone(&update_save_sensitive);
         dest_btn.connect_clicked(move |_| {
             let chooser = gtk::FileDialog::builder()
-                .title("Select Preset Destination Folder")
+                .title("Choose Import Folder")
                 .modal(true)
                 .build();
             let btn = btn.clone();
