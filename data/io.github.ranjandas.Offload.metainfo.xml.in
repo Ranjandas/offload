@@ -26,6 +26,19 @@
   <releases>
     <release version="@version@" date="2027-01-01">
       <description>
+        <p>A redesigned interface that follows the GNOME guidelines, and several fixes.</p>
+        <ul>
+          <li>Simpler header bar and menus, a keyboard shortcuts dialog, and support for narrow windows</li>
+          <li>Time left while importing, and a notification when an import finishes</li>
+          <li>Import options and Preferences in plain words</li>
+          <li>Dates follow your time zone, so imported photos are recognized correctly</li>
+          <li>Memory cards are no longer listed twice</li>
+          <li>Fixed a crash when changing how RAW and JPEG pairs are grouped</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.1" date="2027-01-01">
+      <description>
         <p>Multi-arch Flatpak release published to flatpak.ranjandas.me.</p>
         <ul>
           <li>Added x86_64 and aarch64 Flatpak builds and automatic repository publishing</li>

@@ -1,5 +1,5 @@
 Name:           offload
-Version:        0.1.1
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Minimalist GNOME photo and video import utility
 
@@ -13,7 +13,7 @@ BuildRequires:  meson
 BuildRequires:  ninja-build
 BuildRequires:  blueprint-compiler
 BuildRequires:  gtk4-devel
-BuildRequires:  libadwaita-devel
+BuildRequires:  libadwaita-devel >= 1.8
 BuildRequires:  libgphoto2-devel
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  desktop-file-utils
@@ -54,6 +54,11 @@ appstream-util validate-relax --nonet %{buildroot}%{_datadir}/metainfo/io.github
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.ranjandas.Offload-symbolic.svg
 
 %changelog
+* Fri Jan 01 2027 Ranjandas <ranjandas@users.noreply.github.com> - 0.2.0-1
+- Redesign the interface to follow the GNOME guidelines
+- Fix wrong dates outside UTC, memory cards listed twice, and ignored preferences
+- Require libadwaita 1.8 or later
+
 * Fri Jan 01 2027 Ranjandas <ranjandas@users.noreply.github.com> - 0.1.1-1
 - Add multi-arch (x86_64 and aarch64) Flatpak builds and self-hosted repo publishing
 

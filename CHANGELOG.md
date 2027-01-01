@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Added
 - Keyboard Shortcuts dialog (`Ctrl+?`), plus `Ctrl+W` to close, `Ctrl+Q` to quit, `Shift+Ctrl+A` to deselect all, and `F10` for the main menu.
 - The window adapts to narrow sizes, showing the device list and photos as separate pages.
@@ -56,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Handled `gphoto2` KB sizes, `thumb_` prefix, and PTP serialization.
 - Excluded already-imported items from the "Import Selected" count and constrained the Filter popover width.
 
-[Unreleased]: https://github.com/Ranjandas/offload/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Ranjandas/offload/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Ranjandas/offload/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Ranjandas/offload/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Ranjandas/offload/releases/tag/v0.1.0
