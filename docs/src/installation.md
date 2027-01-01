@@ -1,33 +1,19 @@
 # Installation
 
-## Flatpak (Flathub)
+## Flatpak
+
+Add the self-hosted Flatpak repository and install Offload:
 
 ```bash
-flatpak install flathub io.github.ranjandas.Offload
+flatpak remote-add --if-not-exists ranjandas https://flatpak.ranjandas.me/ranjandas.flatpakrepo
+flatpak install ranjandas io.github.ranjandas.Offload
 flatpak run io.github.ranjandas.Offload
 ```
 
-## Fedora Copr (RPM)
+Updates are picked up automatically when you run:
 
 ```bash
-sudo dnf copr enable ranjandas/offload
-sudo dnf install offload
+flatpak update
 ```
 
-## Arch Linux / Build From Source
-
-Install the runtime/system dependencies:
-
-```bash
-sudo pacman -S gtk4 libadwaita libgphoto2 gphoto2 appstream desktop-file-utils python-gobject
-```
-
-Set up the workspace-local toolchain and build with Meson:
-
-```bash
-mise install
-mise run setup-py-tools
-meson setup _build
-meson compile -C _build
-meson test -C _build
-```
+For building from source during development, see the [README](https://github.com/Ranjandas/offload#development-setup).

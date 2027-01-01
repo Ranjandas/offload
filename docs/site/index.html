@@ -361,40 +361,22 @@
           <span class="eyebrow">Get started</span>
           <h2>Install Offload</h2>
           <p>
-            Choose your preferred package format, or build directly from source with Meson and
-            Cargo.
+            Install and update Offload via our self-hosted Flatpak repository on any Linux
+            distribution.
           </p>
         </div>
 
         <div class="install-box">
           <div class="tab-bar" role="tablist" aria-label="Installation methods">
             <button class="tab active" role="tab" aria-selected="true" aria-controls="panel-flatpak" id="tab-flatpak" type="button">Flatpak</button>
-            <button class="tab" role="tab" aria-selected="false" aria-controls="panel-copr" id="tab-copr" type="button">Fedora Copr</button>
-            <button class="tab" role="tab" aria-selected="false" aria-controls="panel-source" id="tab-source" type="button">Arch / Source</button>
           </div>
 
           <div class="tab-panel active" role="tabpanel" id="panel-flatpak" aria-labelledby="tab-flatpak">
             <div class="code-card">
-              <pre><code>flatpak install flathub io.github.ranjandas.Offload
+              <pre><code>flatpak remote-add --if-not-exists ranjandas https://flatpak.ranjandas.me/ranjandas.flatpakrepo
+flatpak install ranjandas io.github.ranjandas.Offload
 flatpak run io.github.ranjandas.Offload</code></pre>
-              <button class="copy-btn" type="button" data-copy="flatpak install flathub io.github.ranjandas.Offload&#10;flatpak run io.github.ranjandas.Offload">Copy</button>
-            </div>
-          </div>
-
-          <div class="tab-panel" role="tabpanel" id="panel-copr" aria-labelledby="tab-copr" hidden>
-            <div class="code-card">
-              <pre><code>sudo dnf copr enable ranjandas/offload
-sudo dnf install offload</code></pre>
-              <button class="copy-btn" type="button" data-copy="sudo dnf copr enable ranjandas/offload&#10;sudo dnf install offload">Copy</button>
-            </div>
-          </div>
-
-          <div class="tab-panel" role="tabpanel" id="panel-source" aria-labelledby="tab-source" hidden>
-            <div class="code-card">
-              <pre><code>sudo pacman -S gtk4 libadwaita libgphoto2 gphoto2 appstream desktop-file-utils python-gobject
-mise install && mise run setup-py-tools
-meson setup _build && meson compile -C _build</code></pre>
-              <button class="copy-btn" type="button" data-copy="sudo pacman -S gtk4 libadwaita libgphoto2 gphoto2 appstream desktop-file-utils python-gobject&#10;mise install && mise run setup-py-tools&#10;meson setup _build && meson compile -C _build">Copy</button>
+              <button class="copy-btn" type="button" data-copy="flatpak remote-add --if-not-exists ranjandas https://flatpak.ranjandas.me/ranjandas.flatpakrepo&#10;flatpak install ranjandas io.github.ranjandas.Offload&#10;flatpak run io.github.ranjandas.Offload">Copy</button>
             </div>
           </div>
         </div>
@@ -423,7 +405,7 @@ meson setup _build && meson compile -C _build</code></pre>
           <div class="docs-links-grid">
             <a class="doc-link-card" href="./docs/installation.html">
               <strong>Installation</strong>
-              <span>Flatpak, Fedora Copr, and building from source</span>
+              <span>Install and update via Flatpak</span>
             </a>
             <a class="doc-link-card" href="./docs/cameras.html">
               <strong>Cameras &amp; SD Cards</strong>
