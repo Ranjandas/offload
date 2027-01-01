@@ -37,13 +37,13 @@ jobs:
             python3-tomlkit \
             curl
 
-      - name: Add Flathub remote and install GNOME 49 SDK
+      - name: Add Flathub remote and install GNOME 51 SDK
         run: |
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub \
-            org.gnome.Platform//49 \
-            org.gnome.Sdk//49 \
-            org.freedesktop.Sdk.Extension.rust-stable//25.08
+            org.gnome.Platform//51 \
+            org.gnome.Sdk//51 \
+            org.freedesktop.Sdk.Extension.rust-stable//26.08
 
       - name: Generate Cargo offline sources
         run: |
