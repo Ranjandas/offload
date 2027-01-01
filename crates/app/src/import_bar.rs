@@ -2,11 +2,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::gio;
 use offload_core::{
-    CameraPreset, DuplicateMode, ImportOptions, SubfolderTemplate, preview_destination_path,
+    CameraPreset, DuplicateMode, ImportOptions, ImportProgress, SubfolderTemplate,
+    preview_destination_path,
 };
 
 use crate::media_grid::SelectionCounts;
@@ -28,8 +30,8 @@ pub struct ImportBar {
     delete_row: adw::SwitchRow,
     delete_notice: gtk::Box,
     import_btn: gtk::Button,
-    progress_file_label: gtk::Label,
-    progress_stats_label: gtk::Label,
+    progress_label: gtk::Label,
+    time_left_label: gtk::Label,
     progress_bar: gtk::ProgressBar,
     dest_root: RefCell<PathBuf>,
     template: Cell<SubfolderTemplate>,
@@ -187,20 +189,19 @@ impl ImportBar {
             .orientation(gtk::Orientation::Horizontal)
             .spacing(8)
             .build();
-        let progress_file_label = gtk::Label::builder()
+        let progress_label = gtk::Label::builder()
             .label("Preparing import…")
             .xalign(0.0)
             .hexpand(true)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .css_classes(["caption-heading"])
             .build();
-        let progress_stats_label = gtk::Label::builder()
-            .label("0 / 0")
+        let time_left_label = gtk::Label::builder()
             .xalign(1.0)
             .css_classes(["caption", "dim-label"])
             .build();
-        progress_top.append(&progress_file_label);
-        progress_top.append(&progress_stats_label);
+        progress_top.append(&progress_label);
+        progress_top.append(&time_left_label);
 
         let progress_bar = gtk::ProgressBar::builder().hexpand(true).build();
         progress_col.append(&progress_top);
@@ -232,8 +233,8 @@ impl ImportBar {
             delete_row,
             delete_notice,
             import_btn,
-            progress_file_label,
-            progress_stats_label,
+            progress_label,
+            time_left_label,
             progress_bar,
             dest_root: RefCell::new(default_dest.clone()),
             template: Cell::new(SubfolderTemplate::YearMonthDay),
@@ -442,34 +443,21 @@ impl ImportBar {
             .set_visible_child_name(if importing { "progress" } else { "controls" });
         if importing {
             self.progress_bar.set_fraction(0.0);
+            self.progress_label.set_label("Preparing import…");
+            self.time_left_label.set_label("");
         }
     }
 
-    pub fn update_progress(
-        &self,
-        current_file: &str,
-        completed: usize,
-        total: usize,
-        bytes_per_sec: f64,
-    ) {
-        let fraction = if total > 0 {
-            (completed as f64 / total as f64).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        self.progress_bar.set_fraction(fraction);
-        if !current_file.is_empty() {
-            let verb = if self.delete_after.get() {
-                "Verifying & moving"
-            } else {
-                "Copying"
-            };
-            self.progress_file_label
-                .set_label(&format!("{verb} {current_file}…"));
-        }
-        let speed_mb = bytes_per_sec / (1024.0 * 1024.0);
-        self.progress_stats_label
-            .set_label(&format!("{completed} / {total} · {speed_mb:.1} MB/s"));
+    pub fn update_progress(&self, progress: &ImportProgress) {
+        self.progress_bar
+            .set_fraction(progress.fraction.clamp(0.0, 1.0));
+        self.progress_label.set_label(&format!(
+            "{} of {} done",
+            progress.completed_items,
+            count_label(progress.total_items, "item", "items")
+        ));
+        self.time_left_label
+            .set_label(&progress.time_left.map(time_left_label).unwrap_or_default());
     }
 
     fn update_preview(&self) {
@@ -487,6 +475,22 @@ impl ImportBar {
         );
         self.template_row
             .set_subtitle(&format!("Example: {}", format_short_path(&sample)));
+    }
+}
+
+/// Describe an estimated time left, rounded so that it does not jump around.
+fn time_left_label(left: Duration) -> String {
+    let minutes = (left.as_secs() + 30) / 60;
+    match minutes {
+        0 => "Less than a minute left".to_string(),
+        1..60 => format!(
+            "About {} left",
+            count_label(minutes as usize, "minute", "minutes")
+        ),
+        _ => format!(
+            "About {} left",
+            count_label(((minutes + 30) / 60) as usize, "hour", "hours")
+        ),
     }
 }
 
@@ -623,6 +627,16 @@ mod tests {
             import_action_state(counts, DuplicateMode::Rename),
             ("Import 3 Items".to_string(), true)
         );
+    }
+
+    #[test]
+    fn time_left_is_rounded() {
+        let label = |secs| time_left_label(Duration::from_secs(secs));
+        assert_eq!(label(20), "Less than a minute left");
+        assert_eq!(label(70), "About 1 minute left");
+        assert_eq!(label(150), "About 3 minutes left");
+        assert_eq!(label(59 * 60 + 40), "About 1 hour left");
+        assert_eq!(label(7000), "About 2 hours left");
     }
 
     #[test]

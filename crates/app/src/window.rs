@@ -52,6 +52,8 @@ pub struct WindowState {
     camera_presets: RefCell<Vec<CameraPreset>>,
 }
 
+const IMPORT_NOTIFICATION_ID: &str = "import-finished";
+
 enum ImportEvent {
     Progress(ImportProgress),
     Finished(ImportReport),
@@ -321,6 +323,15 @@ pub fn build_and_present(app: &adw::Application) {
         open_folder_dialog(&state_empty_open);
     });
 
+    // The window shows the same result, so drop the notification once it is seen.
+    window.connect_is_active_notify(|win| {
+        if win.is_active()
+            && let Some(app) = win.application()
+        {
+            app.withdraw_notification(IMPORT_NOTIFICATION_ID);
+        }
+    });
+
     let state_close = Rc::clone(&state);
     window.connect_close_request(move |_| {
         state_close.browser.cancel_pending();
@@ -446,6 +457,18 @@ fn open_folder_dialog(state: &Rc<WindowState>) {
             }
         },
     );
+}
+
+/// Tell the person that an import ended while they were using another app.
+fn notify_import_finished(window: &adw::ApplicationWindow, title: &str, body: &str) {
+    if window.is_active() {
+        return;
+    }
+    if let Some(app) = window.application() {
+        let notification = gio::Notification::new(title);
+        notification.set_body(Some(body));
+        app.send_notification(Some(IMPORT_NOTIFICATION_ID), &notification);
+    }
 }
 
 fn rescan_active_device(state: &Rc<WindowState>) {
@@ -785,12 +808,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
         loop {
             match rx.try_recv() {
                 Ok(ImportEvent::Progress(prog)) => {
-                    state_clone.import_bar.update_progress(
-                        &prog.current_file,
-                        prog.completed_items,
-                        prog.total_items,
-                        prog.bytes_per_sec,
-                    );
+                    state_clone.import_bar.update_progress(&prog);
                 }
                 Ok(ImportEvent::Finished(report)) => {
                     if is_usb_camera {
@@ -817,10 +835,12 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                             "Retry Failed ({})",
                             report.failed.len()
                         )));
-                        state_clone.status_banner.set_title(&format!(
+                        let msg = format!(
                             "{} could not be imported",
                             count_label(report.failed.len(), "file", "files")
-                        ));
+                        );
+                        state_clone.status_banner.set_title(&msg);
+                        notify_import_finished(&state_clone.window, "Import Incomplete", &msg);
                         state_clone.status_banner.set_revealed(true);
                     } else {
                         let mut msg = format!(
@@ -840,6 +860,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                                 count_label(report.deleted_files, "original", "originals")
                             ));
                         }
+                        notify_import_finished(&state_clone.window, "Import Complete", &msg);
                         let toast = adw::Toast::builder()
                             .title(msg)
                             .use_markup(false)

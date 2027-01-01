@@ -36,7 +36,12 @@ pub fn run() -> gtk::glib::ExitCode {
     app.add_action(&quit_action);
 
     app.connect_activate(|app| {
-        window::build_and_present(app);
+        // Launching again, or clicking a notification, returns to the open window.
+        if let Some(window) = app.active_window() {
+            window.present();
+        } else {
+            window::build_and_present(app);
+        }
     });
 
     app.set_accels_for_action("win.open-folder", &["<Primary>o"]);

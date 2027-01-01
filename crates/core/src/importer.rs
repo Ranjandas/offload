@@ -15,7 +15,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::cache::CancelToken;
 use crate::device::{Device, MediaFile, MediaItem};
@@ -63,6 +63,10 @@ pub struct ImportProgress {
     pub total_items: usize,
     pub bytes_copied: u64,
     pub bytes_per_sec: f64,
+    /// Share of the job's bytes already handled, from 0 to 1. Skipped and failed items count.
+    pub fraction: f64,
+    /// Estimated time left, once enough has been handled to make a guess.
+    pub time_left: Option<Duration>,
     pub skipped_items: usize,
     pub failed_items: usize,
 }
@@ -84,6 +88,15 @@ pub struct ImportReport {
     pub deleted_files: usize,
     pub failed: Vec<FailedItem>,
     pub cancelled: bool,
+}
+
+/// Estimate the time left from how long the handled share of the bytes took.
+/// Returns `None` in the first seconds, when a guess would be too rough to show.
+fn estimate_time_left(elapsed: Duration, fraction: f64) -> Option<Duration> {
+    if elapsed < Duration::from_secs(3) || fraction <= 0.0 || fraction >= 1.0 {
+        return None;
+    }
+    Duration::try_from_secs_f64(elapsed.as_secs_f64() * (1.0 - fraction) / fraction).ok()
 }
 
 /// Compute the BLAKE3 digest of a local file on disk.
@@ -293,6 +306,8 @@ where
     let total_items = items.len();
     let mut report = ImportReport::default();
     let mut bytes_copied = 0u64;
+    let total_bytes: u64 = items.iter().map(MediaItem::total_size).sum();
+    let mut bytes_handled = 0u64;
 
     for (idx, item) in items.iter().enumerate() {
         if cancel.is_cancelled() {
@@ -301,12 +316,20 @@ where
         }
 
         let elapsed = start.elapsed().as_secs_f64().max(0.001);
+        let fraction = if total_bytes > 0 {
+            bytes_handled as f64 / total_bytes as f64
+        } else {
+            idx as f64 / total_items as f64
+        };
+        bytes_handled += item.total_size();
         on_progress(&ImportProgress {
             current_file: item.primary.name.clone(),
             completed_items: idx,
             total_items,
             bytes_copied,
             bytes_per_sec: bytes_copied as f64 / elapsed,
+            fraction,
+            time_left: estimate_time_left(start.elapsed(), fraction),
             skipped_items: report.skipped_items,
             failed_items: report.failed.len(),
         });
@@ -422,6 +445,8 @@ where
         total_items,
         bytes_copied,
         bytes_per_sec: bytes_copied as f64 / elapsed,
+        fraction: 1.0,
+        time_left: None,
         skipped_items: report.skipped_items,
         failed_items: report.failed.len(),
     });
@@ -441,7 +466,7 @@ mod tests {
     use super::*;
     use crate::device::{LocalDevice, ScanOptions};
     use std::io::Write;
-    use std::time::{Duration, SystemTime};
+    use std::time::SystemTime;
     use tempfile::TempDir;
 
     fn write_bytes(path: &Path, bytes: &[u8]) {
@@ -450,6 +475,36 @@ mod tests {
         }
         let mut f = File::create(path).unwrap();
         f.write_all(bytes).unwrap();
+    }
+
+    #[test]
+    fn time_left_scales_with_handled_share() {
+        let secs = Duration::from_secs;
+        assert_eq!(estimate_time_left(secs(1), 0.5), None);
+        assert_eq!(estimate_time_left(secs(10), 0.0), None);
+        assert_eq!(estimate_time_left(secs(10), 1.0), None);
+        assert_eq!(estimate_time_left(secs(10), 0.25), Some(secs(30)));
+    }
+
+    #[test]
+    fn progress_fraction_follows_bytes_not_item_count() {
+        let src = TempDir::new().unwrap();
+        let dst = TempDir::new().unwrap();
+        write_bytes(&src.path().join("DCIM/DSC_0001.JPG"), &[1; 900]);
+        write_bytes(&src.path().join("DCIM/DSC_0002.JPG"), &[2; 100]);
+        let dev = LocalDevice::new_sd_card("CARD", src.path());
+        let mut items = dev.list_media(&ScanOptions::default()).unwrap();
+        items.sort_by(|a, b| a.id.cmp(&b.id));
+
+        let mut fractions = Vec::new();
+        run_import(
+            &dev,
+            &items,
+            &ImportOptions::new(dst.path()),
+            &CancelToken::new(),
+            |p| fractions.push(p.fraction),
+        );
+        assert_eq!(fractions, [0.0, 0.9, 1.0]);
     }
 
     #[test]
