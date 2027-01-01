@@ -2,6 +2,9 @@
 /target/
 /_build/
 /docs/book/
+/.flatpak-build/
+/.flatpak-builder/
+/packaging/flatpak/cargo-sources.json
 
 # Workspace-local toolchains
 /.tools/
