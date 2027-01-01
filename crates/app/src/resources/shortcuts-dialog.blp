@@ -1,0 +1,57 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.ShortcutsDialog shortcuts_dialog {
+  Adw.ShortcutsSection {
+    title: "Photos";
+
+    Adw.ShortcutsItem {
+      title: "Open Folder";
+      accelerator: "<Control>o";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Import";
+      accelerator: "<Control>i";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Select All";
+      accelerator: "<Control>a";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Deselect All";
+      accelerator: "<Shift><Control>a";
+    }
+  }
+
+  Adw.ShortcutsSection {
+    title: "General";
+
+    Adw.ShortcutsItem {
+      title: "Main Menu";
+      accelerator: "F10";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Preferences";
+      accelerator: "<Control>comma";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Keyboard Shortcuts";
+      accelerator: "<Control>question";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Close Window";
+      accelerator: "<Control>w";
+    }
+
+    Adw.ShortcutsItem {
+      title: "Quit";
+      accelerator: "<Control>q";
+    }
+  }
+}

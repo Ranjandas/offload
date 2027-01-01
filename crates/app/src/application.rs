@@ -21,6 +21,20 @@ pub fn run() -> gtk::glib::ExitCode {
         load_css();
     });
 
+    let quit_action = gtk::gio::SimpleAction::new("quit", None);
+    let app_weak = app.downgrade();
+    quit_action.connect_activate(move |_, _| {
+        let Some(app) = app_weak.upgrade() else {
+            return;
+        };
+        // Close windows rather than quitting directly so each one can cancel a
+        // running import and release its camera. The app exits with its last window.
+        for window in app.windows() {
+            window.close();
+        }
+    });
+    app.add_action(&quit_action);
+
     app.connect_activate(|app| {
         window::build_and_present(app);
     });
@@ -28,7 +42,10 @@ pub fn run() -> gtk::glib::ExitCode {
     app.set_accels_for_action("win.open-folder", &["<Primary>o"]);
     app.set_accels_for_action("win.preferences", &["<Primary>comma"]);
     app.set_accels_for_action("win.select-all", &["<Primary>a"]);
+    app.set_accels_for_action("win.select-none", &["<Primary><Shift>a"]);
     app.set_accels_for_action("win.import", &["<Primary>i"]);
+    app.set_accels_for_action("window.close", &["<Primary>w"]);
+    app.set_accels_for_action("app.quit", &["<Primary>q"]);
 
     app.run()
 }

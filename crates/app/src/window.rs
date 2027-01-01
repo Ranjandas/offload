@@ -14,7 +14,8 @@ use offload_core::{
 };
 
 use crate::import_bar::{
-    ImportBar, ImportBarCallbacks, confirm_delete_after_import, failed_id_set, format_short_path,
+    ImportBar, ImportBarCallbacks, confirm_delete_after_import, count_label, failed_id_set,
+    format_short_path,
 };
 use crate::media_grid::MediaBrowser;
 use crate::preferences::{self, PreferencesCallbacks, PreferencesState};
@@ -33,9 +34,7 @@ pub struct WindowState {
     pub status_banner: adw::Banner,
     pub scanning_page: adw::StatusPage,
     pub main_stack: gtk::Stack,
-    pub select_all_btn: gtk::Button,
     pub filter_btn: gtk::MenuButton,
-    pub filter_btn_label: gtk::Label,
     pub filter_types_box: gtk::Box,
     pub hide_imported_switch: gtk::Switch,
     pub reset_filters_btn: gtk::Button,
@@ -89,19 +88,10 @@ pub fn build_and_present(app: &adw::Application) {
     let open_folder_sidebar_btn: gtk::Button = builder
         .object("open_folder_sidebar_btn")
         .expect("open_folder_sidebar_btn missing");
-    let grid_view_btn: gtk::ToggleButton = builder
-        .object("grid_view_btn")
-        .expect("grid_view_btn missing");
-    let list_view_btn: gtk::ToggleButton = builder
-        .object("list_view_btn")
-        .expect("list_view_btn missing");
-    let select_all_btn: gtk::Button = builder
-        .object("select_all_btn")
-        .expect("select_all_btn missing");
+    let view_mode_btn: gtk::Button = builder
+        .object("view_mode_btn")
+        .expect("view_mode_btn missing");
     let filter_btn: gtk::MenuButton = builder.object("filter_btn").expect("filter_btn missing");
-    let filter_btn_label: gtk::Label = builder
-        .object("filter_btn_label")
-        .expect("filter_btn_label missing");
     let filter_types_box: gtk::Box = builder
         .object("filter_types_box")
         .expect("filter_types_box missing");
@@ -193,9 +183,7 @@ pub fn build_and_present(app: &adw::Application) {
         status_banner: status_banner.clone(),
         scanning_page,
         main_stack,
-        select_all_btn: select_all_btn.clone(),
         filter_btn,
-        filter_btn_label,
         filter_types_box,
         hide_imported_switch: hide_imported_switch.clone(),
         reset_filters_btn: reset_filters_btn.clone(),
@@ -231,42 +219,41 @@ pub fn build_and_present(app: &adw::Application) {
     let state_counts = Rc::clone(&state);
     state.browser.set_on_selection_changed(move |counts| {
         let subtitle = if counts.selected > 0 {
-            format!("{} selected · {} shown", counts.selected, counts.shown)
+            format!("{} of {} selected", counts.selected, counts.shown)
         } else if counts.shown_imported > 0 {
             format!(
-                "{} items · {} already imported",
-                counts.shown, counts.shown_imported
+                "{} · {} already imported",
+                count_label(counts.shown, "item", "items"),
+                counts.shown_imported
             )
         } else {
-            format!("{} items", counts.shown)
+            count_label(counts.shown, "item", "items")
+        };
+        let filter = state_counts.browser.type_filter();
+        let hide = state_counts.browser.hide_imported();
+        let subtitle = if filter.is_empty() && !hide {
+            subtitle
+        } else {
+            format!("{subtitle} · {}", filter.button_label(hide))
         };
         state_counts.header_title.set_subtitle(&subtitle);
-        state_counts.select_all_btn.set_label(
-            if counts.shown > 0 && counts.selected == counts.shown {
-                "Select None"
-            } else {
-                "Select All"
-            },
-        );
         state_counts.import_bar.update_counts(counts);
     });
 
     let browser_view = Rc::clone(&state.browser);
-    grid_view_btn.connect_toggled(move |btn| {
-        if btn.is_active() {
-            browser_view.set_view_mode(true);
-        }
-    });
-    let browser_list = Rc::clone(&state.browser);
-    list_view_btn.connect_toggled(move |btn| {
-        if btn.is_active() {
-            browser_list.set_view_mode(false);
-        }
-    });
-
-    let browser_sel = Rc::clone(&state.browser);
-    select_all_btn.connect_clicked(move |_| {
-        browser_sel.select_all_or_none();
+    let showing_grid = Cell::new(true);
+    view_mode_btn.connect_clicked(move |btn| {
+        let grid = !showing_grid.get();
+        showing_grid.set(grid);
+        browser_view.set_view_mode(grid);
+        // The button always offers the view that is not showing.
+        let (icon, tooltip) = if grid {
+            ("view-list-symbolic", "List View")
+        } else {
+            ("view-grid-symbolic", "Grid View")
+        };
+        btn.set_icon_name(icon);
+        btn.set_tooltip_text(Some(tooltip));
     });
 
     let state_filter_switch = Rc::clone(&state);
@@ -321,9 +308,16 @@ fn wire_actions(state: &Rc<WindowState>) {
     let select_all_action = gio::SimpleAction::new("select-all", None);
     let browser_clone = Rc::clone(&state.browser);
     select_all_action.connect_activate(move |_, _| {
-        browser_clone.select_all_or_none();
+        browser_clone.select_all();
     });
     state.window.add_action(&select_all_action);
+
+    let select_none_action = gio::SimpleAction::new("select-none", None);
+    let browser_clone = Rc::clone(&state.browser);
+    select_none_action.connect_activate(move |_, _| {
+        browser_clone.select_none();
+    });
+    state.window.add_action(&select_none_action);
 
     let import_action = gio::SimpleAction::new("import", None);
     let state_import = Rc::clone(state);
@@ -465,7 +459,7 @@ fn on_device_selected(state: &Rc<WindowState>, dev: SidebarDevice) {
 
     if dev_kind == DeviceKind::UsbCamera {
         let Some(port) = dev.camera_port.clone() else {
-            state.header_title.set_subtitle("USB camera port missing");
+            state.header_title.set_subtitle("Camera not found");
             state.main_stack.set_visible_child_name("empty");
             return;
         };
@@ -561,9 +555,8 @@ where
                 if let Err(err) = res
                     && err_slot.borrow().is_none()
                 {
-                    *err_slot.borrow_mut() = Some(format!(
-                        "Could not unmount {mount_name} before claiming camera: {err}"
-                    ));
+                    *err_slot.borrow_mut() =
+                        Some(format!("Could not get access to {mount_name}: {err}"));
                 }
                 let left = rem.get().saturating_sub(1);
                 rem.set(left);
@@ -775,9 +768,9 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                     *state_clone.import_cancel.borrow_mut() = None;
 
                     if report.cancelled {
-                        state_clone.toast_overlay.add_toast(adw::Toast::new(
-                            "Import cancelled · partial temp files cleaned up",
-                        ));
+                        state_clone
+                            .toast_overlay
+                            .add_toast(adw::Toast::new("Import cancelled"));
                     } else if !report.failed.is_empty() {
                         let failed_ids = failed_id_set(&report);
                         let retry_list: Vec<MediaItem> = targets_for_retry
@@ -793,26 +786,26 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                             report.failed.len()
                         )));
                         state_clone.status_banner.set_title(&format!(
-                            "{} file(s) failed to import. Verified files were kept.",
-                            report.failed.len()
+                            "{} could not be imported",
+                            count_label(report.failed.len(), "file", "files")
                         ));
                         state_clone.status_banner.set_revealed(true);
                     } else {
                         let mut msg = format!(
-                            "Imported {} item(s) to {}",
-                            report.imported_items,
+                            "{} imported to {}",
+                            count_label(report.imported_items, "item", "items"),
                             format_short_path(&dest_for_toast)
                         );
                         if report.skipped_items > 0 {
                             msg.push_str(&format!(
-                                " · {} duplicate(s) skipped",
-                                report.skipped_items
+                                ", {} skipped",
+                                count_label(report.skipped_items, "duplicate", "duplicates")
                             ));
                         }
                         if report.deleted_files > 0 {
                             msg.push_str(&format!(
-                                " · {} original(s) deleted",
-                                report.deleted_files
+                                ", {} deleted",
+                                count_label(report.deleted_files, "original", "originals")
                             ));
                         }
                         let toast = adw::Toast::builder()
@@ -843,11 +836,14 @@ fn update_filter_indicator(state: &Rc<WindowState>) {
     let filter = state.browser.type_filter();
     let hide = state.browser.hide_imported();
     let active = !filter.is_empty() || hide;
-    state.filter_btn_label.set_label(&filter.button_label(hide));
     if active {
-        state.filter_btn.add_css_class("suggested-action");
+        state.filter_btn.add_css_class("accent");
+        state
+            .filter_btn
+            .set_tooltip_text(Some(&format!("Filter: {}", filter.button_label(hide))));
     } else {
-        state.filter_btn.remove_css_class("suggested-action");
+        state.filter_btn.remove_css_class("accent");
+        state.filter_btn.set_tooltip_text(Some("Filter"));
     }
     state.reset_filters_btn.set_sensitive(active);
 }
@@ -955,7 +951,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
         }
         state
             .toast_overlay
-            .add_toast(adw::Toast::new(&format!("Safely disconnected {name}")));
+            .add_toast(adw::Toast::new(&format!("{name} can be unplugged")));
         return;
     }
 
@@ -977,7 +973,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
                 if is_active {
                     clear_active_device(&state_clone);
                 }
-                toast_overlay.add_toast(adw::Toast::new(&format!("Safely ejected {name}")));
+                toast_overlay.add_toast(adw::Toast::new(&format!("{name} can be removed")));
             }
             Err(err) => {
                 banner.set_title(&format!("Could not eject {name}: {err}"));
