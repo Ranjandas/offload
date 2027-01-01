@@ -12,7 +12,7 @@ bindir = prefix / get_option('bindir')
 datadir = prefix / get_option('datadir')
 
 dependency('gtk4', version: '>= 4.14')
-dependency('libadwaita-1', version: '>= 1.6')
+dependency('libadwaita-1', version: '>= 1.8')
 
 cargo = find_program('cargo', required: true)
 find_program('blueprint-compiler', required: true)

@@ -16,6 +16,7 @@ fn main() {
         "sidebar.blp",
         "empty_state.blp",
         "preferences.blp",
+        "shortcuts-dialog.blp",
     ];
     for blp in blp_files {
         let input = resources_dir.join(blp);

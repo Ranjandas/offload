@@ -446,11 +446,7 @@ impl SidebarController {
 
         if dev.mount.is_some() || dev.info.kind == DeviceKind::UsbCamera {
             let is_camera = dev.info.kind == DeviceKind::UsbCamera;
-            let tooltip = if is_camera {
-                "Safely Disconnect"
-            } else {
-                "Safely Eject"
-            };
+            let tooltip = if is_camera { "Disconnect" } else { "Eject" };
             let a11y_label = if is_camera {
                 format!("Disconnect {}", dev.info.name)
             } else {
@@ -499,7 +495,7 @@ fn query_fs_space(root: &gio::File) -> (Option<u64>, Option<u64>) {
 
 fn format_device_subtitle(info: &DeviceInfo) -> String {
     match info.kind {
-        DeviceKind::UsbCamera => "USB PTP · libgphoto2".to_string(),
+        DeviceKind::UsbCamera => "Connected by USB".to_string(),
         DeviceKind::LocalFolder => info
             .root_path
             .as_ref()
@@ -508,7 +504,7 @@ fn format_device_subtitle(info: &DeviceInfo) -> String {
         DeviceKind::SdCard => {
             if let (Some(total), Some(avail)) = (info.total_bytes, info.available_bytes) {
                 let used = total.saturating_sub(avail);
-                format!("{} / {}", format_bytes(used), format_bytes(total))
+                format!("{} of {} used", format_bytes(used), format_bytes(total))
             } else {
                 "Removable storage".to_string()
             }

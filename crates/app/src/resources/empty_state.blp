@@ -4,10 +4,11 @@ using Adw 1;
 Adw.StatusPage empty_state_page {
   icon-name: "camera-photo-symbolic";
   title: "No Camera or SD Card Connected";
-  description: "Connect a camera via USB or insert an SD card to browse embedded previews and import photos.";
+  description: "Connect a camera via USB or insert a memory card to import its photos";
 
   child: Gtk.Button empty_open_folder_btn {
-    label: "Open Folder…";
+    label: "_Open Folder…";
+    use-underline: true;
     halign: center;
     styles ["pill"]
   };

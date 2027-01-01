@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "offload"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -586,7 +586,7 @@ dependencies = [
 
 [[package]]
 name = "offload-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake3",
  "tempfile",

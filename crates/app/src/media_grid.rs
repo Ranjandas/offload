@@ -388,18 +388,12 @@ impl MediaBrowser {
         self.rebuild_model();
     }
 
-    pub fn select_all_or_none(&self) {
-        let total = self.store.n_items();
-        if total == 0 {
-            return;
-        }
-        let selected = self.selected_count();
-        if selected == total as usize {
-            self.selection.unselect_all();
-        } else {
-            self.selection.select_all();
-        }
-        self.emit_counts();
+    pub fn select_all(&self) {
+        self.selection.select_all();
+    }
+
+    pub fn select_none(&self) {
+        self.selection.unselect_all();
     }
 
     pub fn selected_count(&self) -> usize {

@@ -20,29 +20,25 @@ Adw.ApplicationWindow window {
           Adw.HeaderBar {
             show-end-title-buttons: false;
 
-            title-widget: Gtk.Box {
-              orientation: horizontal;
-              spacing: 8;
-              valign: center;
-
-              Gtk.Image {
-                icon-name: "io.github.ranjandas.Offload";
-                pixel-size: 22;
-              }
-
-              Gtk.Label {
-                label: "Offload";
-                styles ["title"]
-              }
-            };
-
-            [end]
+            [start]
             Gtk.Button open_folder_sidebar_btn {
               icon-name: "folder-open-symbolic";
-              tooltip-text: "Open Folder… (Ctrl+O)";
+              tooltip-text: "Open Folder…";
 
               accessibility {
                 label: "Open folder";
+              }
+            }
+
+            [end]
+            Gtk.MenuButton main_menu_btn {
+              icon-name: "open-menu-symbolic";
+              tooltip-text: "Main Menu";
+              menu-model: primary_menu;
+              primary: true;
+
+              accessibility {
+                label: "Main menu";
               }
             }
           }
@@ -60,39 +56,23 @@ Adw.ApplicationWindow window {
           [top]
           Adw.HeaderBar content_header {
             [start]
-            Gtk.Box {
-              orientation: horizontal;
-              spacing: 6;
+            Gtk.Button view_mode_btn {
+              icon-name: "view-list-symbolic";
+              tooltip-text: "List View";
 
-              Gtk.Box {
-                orientation: horizontal;
-                styles ["linked"]
-
-                Gtk.ToggleButton grid_view_btn {
-                  icon-name: "view-grid-symbolic";
-                  tooltip-text: "Grid View";
-                  active: true;
-
-                  accessibility {
-                    label: "Grid view";
-                  }
-                }
-
-                Gtk.ToggleButton list_view_btn {
-                  icon-name: "view-list-symbolic";
-                  tooltip-text: "List View";
-                  group: grid_view_btn;
-
-                  accessibility {
-                    label: "List view";
-                  }
-                }
+              accessibility {
+                label: "List view";
               }
+            }
 
-              Gtk.Button select_all_btn {
-                label: "Select All";
-                tooltip-text: "Select All / None (Ctrl+A)";
-                styles ["flat"]
+            [start]
+            Gtk.MenuButton filter_btn {
+              icon-name: "funnel-symbolic";
+              popover: filter_popover;
+              tooltip-text: "Filter";
+
+              accessibility {
+                label: "Filter";
               }
             }
 
@@ -102,40 +82,13 @@ Adw.ApplicationWindow window {
             };
 
             [end]
-            Gtk.MenuButton main_menu_btn {
-              icon-name: "open-menu-symbolic";
-              tooltip-text: "Main Menu";
-              menu-model: primary_menu;
+            Gtk.MenuButton view_menu_btn {
+              icon-name: "view-more-symbolic";
+              tooltip-text: "View Menu";
+              menu-model: view_menu;
 
               accessibility {
-                label: "Main menu";
-              }
-            }
-
-            [end]
-            Gtk.MenuButton filter_btn {
-              popover: filter_popover;
-              tooltip-text: "Filter by file type or import status";
-
-              child: Gtk.Box {
-                orientation: horizontal;
-                spacing: 6;
-
-                Gtk.Image {
-                  icon-name: "funnel-symbolic";
-                }
-
-                Gtk.Label filter_btn_label {
-                  label: "Filter";
-                }
-
-                Gtk.Image {
-                  icon-name: "pan-down-symbolic";
-                }
-              };
-
-              accessibility {
-                label: "Filter media";
+                label: "View menu";
               }
             }
           }
@@ -199,7 +152,7 @@ Gtk.Popover filter_popover {
     }
 
     Gtk.Label {
-      label: "Unchecked = all types. Filtering RAW on a pair imports only RAW (+ sidecars).";
+      label: "All types are shown when none is checked. Checking only RAW leaves out the JPEG of each pair.";
       xalign: 0;
       wrap: true;
       wrap-mode: word_char;
@@ -219,13 +172,13 @@ Gtk.Popover filter_popover {
         spacing: 2;
 
         Gtk.Label {
-          label: "Hide already imported";
+          label: "Hide Already Imported";
           xalign: 0;
           styles ["heading"]
         }
 
         Gtk.Label {
-          label: "Matches destination live";
+          label: "Photos found in the import folder";
           xalign: 0;
           styles ["caption", "dim-label"]
         }
@@ -241,7 +194,8 @@ Gtk.Popover filter_popover {
     }
 
     Gtk.Button reset_filters_btn {
-      label: "Reset Filters";
+      label: "_Reset Filters";
+      use-underline: true;
       sensitive: false;
       styles ["flat"]
     }
@@ -251,18 +205,32 @@ Gtk.Popover filter_popover {
 menu primary_menu {
   section {
     item {
-      label: "Open Folder…";
-      action: "win.open-folder";
-    }
-    item {
-      label: "Preferences";
+      label: "_Preferences";
       action: "win.preferences";
     }
+
+    item {
+      label: "_Keyboard Shortcuts";
+      action: "app.shortcuts";
+    }
+
+    item {
+      label: "_About Offload";
+      action: "win.about";
+    }
   }
+}
+
+menu view_menu {
   section {
     item {
-      label: "About Offload";
-      action: "win.about";
+      label: "_Select All";
+      action: "win.select-all";
+    }
+
+    item {
+      label: "_Deselect All";
+      action: "win.select-none";
     }
   }
 }

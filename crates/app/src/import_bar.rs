@@ -241,7 +241,7 @@ impl ImportBar {
         controls.append(&delete_pill);
 
         let import_btn = gtk::Button::builder()
-            .label("Import All (0)")
+            .label("Import All")
             .sensitive(false)
             .css_classes(["suggested-action"])
             .build();
@@ -584,17 +584,18 @@ pub fn confirm_delete_after_import<F>(
 {
     let dest_display = format_short_path(dest_path);
     let body = format!(
-        "Offload will copy and BLAKE3-verify {item_count} item(s) to {dest_display}, then permanently delete the verified originals from {device_name}. This cannot be undone."
+        "{} will be copied to {dest_display} and checked. The originals will then be permanently deleted from {device_name}.",
+        count_label(item_count, "item", "items")
     );
     let dialog = adw::AlertDialog::builder()
-        .heading("Delete Files After Import?")
+        .heading("Delete Originals After Import?")
         .body(body)
         .default_response("cancel")
         .close_response("cancel")
         .build();
 
     dialog.add_response("cancel", "Cancel");
-    dialog.add_response("confirm", "Import & Delete");
+    dialog.add_response("confirm", "Import and Delete");
     dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
 
     dialog.connect_response(None, move |_, response| {
@@ -610,17 +611,27 @@ pub fn failed_id_set(report: &offload_core::ImportReport) -> HashSet<String> {
     report.failed.iter().map(|f| f.item_id.clone()).collect()
 }
 
+/// Format a count with the matching singular or plural noun, such as "1 item".
+pub fn count_label(count: usize, singular: &str, plural: &str) -> String {
+    format!("{count} {}", if count == 1 { singular } else { plural })
+}
+
 fn import_action_state(counts: SelectionCounts, duplicate_mode: DuplicateMode) -> (String, bool) {
-    let (verb, total, imported) = if counts.selected > 0 {
-        ("Import Selected", counts.selected, counts.selected_imported)
+    let (total, imported) = if counts.selected > 0 {
+        (counts.selected, counts.selected_imported)
     } else {
-        ("Import All", counts.shown, counts.shown_imported)
+        (counts.shown, counts.shown_imported)
     };
     let count = match duplicate_mode {
         DuplicateMode::Skip => total.saturating_sub(imported),
         DuplicateMode::Rename => total,
     };
-    (format!("{verb} ({count})"), count > 0)
+    let label = if count == 0 || (counts.selected == 0 && count == counts.shown) {
+        "Import All".to_string()
+    } else {
+        format!("Import {}", count_label(count, "Item", "Items"))
+    };
+    (label, count > 0)
 }
 
 #[cfg(test)]
@@ -637,7 +648,7 @@ mod tests {
         };
         assert_eq!(
             import_action_state(counts, DuplicateMode::Skip),
-            ("Import Selected (0)".to_string(), false)
+            ("Import All".to_string(), false)
         );
 
         let all_selected = SelectionCounts {
@@ -648,7 +659,7 @@ mod tests {
         };
         assert_eq!(
             import_action_state(all_selected, DuplicateMode::Skip),
-            ("Import Selected (0)".to_string(), false)
+            ("Import All".to_string(), false)
         );
 
         let mixed = SelectionCounts {
@@ -659,7 +670,7 @@ mod tests {
         };
         assert_eq!(
             import_action_state(mixed, DuplicateMode::Skip),
-            ("Import Selected (2)".to_string(), true)
+            ("Import 2 Items".to_string(), true)
         );
     }
 
@@ -673,7 +684,21 @@ mod tests {
         };
         assert_eq!(
             import_action_state(counts, DuplicateMode::Rename),
-            ("Import Selected (3)".to_string(), true)
+            ("Import 3 Items".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn import_label_counts_only_new_items() {
+        let counts = SelectionCounts {
+            selected: 0,
+            selected_imported: 0,
+            shown: 10,
+            shown_imported: 9,
+        };
+        assert_eq!(
+            import_action_state(counts, DuplicateMode::Skip),
+            ("Import 1 Item".to_string(), true)
         );
     }
 
@@ -687,11 +712,11 @@ mod tests {
         };
         assert_eq!(
             import_action_state(counts, DuplicateMode::Skip),
-            ("Import All (0)".to_string(), false)
+            ("Import All".to_string(), false)
         );
         assert_eq!(
             import_action_state(counts, DuplicateMode::Rename),
-            ("Import All (10)".to_string(), true)
+            ("Import All".to_string(), true)
         );
     }
 }

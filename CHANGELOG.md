@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Keyboard Shortcuts dialog (`Ctrl+?`), plus `Ctrl+W` to close, `Ctrl+Q` to quit, `Shift+Ctrl+A` to deselect all, and `F10` for the main menu.
+
+### Changed
+- Simplified the header bar to follow the GNOME guidelines: the main menu sits above the device list, Filter and the view switch are plain icons, and Select All is in a menu.
+- `Ctrl+A` now only selects. It no longer clears the selection when everything is selected.
+- Replaced technical terms in the main window with everyday words.
+- Offload now needs libadwaita 1.8 (GNOME 49) or later.
+
 ## [0.1.1] - 2027-01-01
 
 ### Changed
