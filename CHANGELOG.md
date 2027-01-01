@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Keyboard Shortcuts dialog (`Ctrl+?`), plus `Ctrl+W` to close, `Ctrl+Q` to quit, `Shift+Ctrl+A` to deselect all, and `F10` for the main menu.
+- A notification when an import finishes while another app is in use.
 
 ### Changed
 - Simplified the header bar to follow the GNOME guidelines: the main menu sits above the device list, Filter and the view switch are plain icons, and Select All is in a menu.
 - `Ctrl+A` now only selects. It no longer clears the selection when everything is selected.
 - Replaced technical terms with everyday words.
+- Import progress shows how many items are done and about how long is left.
 - Import options open in a dialog instead of a popover.
 - Removing a camera's import folder in Preferences can be undone.
 - Offload now needs libadwaita 1.8 (GNOME 49) or later.
@@ -22,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default subfolder and thumbnail storage limit chosen in Preferences are now applied. They were saved but ignored.
 - Fixed a crash when changing Group RAW and JPEG Pairs, or pressing Retry, with a device open.
 - Messages are no longer blank when a device or folder name contains `&` or `<`.
+- Opening Offload again returns to the open window instead of adding a second one.
 
 ## [0.1.1] - 2027-01-01
 
