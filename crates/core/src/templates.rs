@@ -46,12 +46,18 @@ impl SubfolderTemplate {
         }
     }
 
+    /// Position in [`Self::ALL`].
+    pub fn index(self) -> u32 {
+        Self::ALL.iter().position(|&t| t == self).unwrap_or(0) as u32
+    }
+
+    /// Name shown after "Sort Into Folders By".
     pub fn label(self) -> &'static str {
         match self {
-            Self::None => "None (flat folder)",
-            Self::YearMonth => "YYYY/MM",
-            Self::YearMonthDay => "YYYY/MM/DD",
-            Self::CameraYearMonth => "Camera/YYYY-MM",
+            Self::None => "Nothing",
+            Self::YearMonth => "Year, Month",
+            Self::YearMonthDay => "Year, Month, Day",
+            Self::CameraYearMonth => "Camera, Month",
         }
     }
 }

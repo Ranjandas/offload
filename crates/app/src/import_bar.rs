@@ -23,10 +23,10 @@ pub struct ImportBar {
     dest_label: gtk::Label,
     dest_popover: gtk::Popover,
     presets_box: gtk::Box,
-    template_hint: gtk::Label,
-    preview_label: gtk::Label,
-    delete_switch: gtk::Switch,
-    delete_pill: gtk::Label,
+    options_dialog: adw::Dialog,
+    template_row: adw::ComboRow,
+    delete_row: adw::SwitchRow,
+    delete_notice: gtk::Box,
     import_btn: gtk::Button,
     progress_file_label: gtk::Label,
     progress_stats_label: gtk::Label,
@@ -69,7 +69,6 @@ impl ImportBar {
             .orientation(gtk::Orientation::Horizontal)
             .spacing(6)
             .build();
-        dest_btn_box.append(&gtk::Image::from_icon_name("folder-symbolic"));
         let dest_label = gtk::Label::builder()
             .label(format_short_path(&default_dest))
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
@@ -90,7 +89,7 @@ impl ImportBar {
             .build();
 
         let presets_header = gtk::Label::builder()
-            .label("Quick Presets")
+            .label("Import To")
             .xalign(0.0)
             .margin_start(8)
             .margin_bottom(2)
@@ -122,123 +121,45 @@ impl ImportBar {
         let dest_btn = gtk::MenuButton::builder()
             .child(&dest_btn_box)
             .popover(&dest_popover)
-            .tooltip_text("Choose destination folder or preset")
+            .tooltip_text("Choose the import folder")
             .build();
         controls.append(&dest_btn);
 
-        // Options button + popover
-        let options_btn_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(6)
-            .build();
-        options_btn_box.append(&gtk::Image::from_icon_name("emblem-system-symbolic"));
-        options_btn_box.append(&gtk::Label::new(Some("Options")));
-
-        let options_popover = gtk::Popover::new();
-        let opt_box = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .margin_top(12)
-            .margin_bottom(12)
-            .margin_start(12)
-            .margin_end(12)
-            .width_request(300)
-            .build();
-
-        opt_box.append(
-            &gtk::Label::builder()
-                .label("Subfolder Template")
-                .xalign(0.0)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-        let template_labels: Vec<&str> = SubfolderTemplate::ALL.iter().map(|t| t.label()).collect();
-        let template_dropdown = gtk::DropDown::from_strings(&template_labels);
-        template_dropdown.set_selected(2); // YYYY/MM/DD default
-        opt_box.append(&template_dropdown);
-
-        let preview_label = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::Char)
-            .css_classes(["caption", "dim-label", "monospace"])
-            .build();
-        opt_box.append(&preview_label);
-
-        opt_box.append(
-            &gtk::Label::builder()
-                .label("Duplicate Handling")
-                .xalign(0.0)
-                .margin_top(4)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-        let dupe_dropdown = gtk::DropDown::from_strings(&[
-            "Skip existing (verify size + BLAKE3)",
-            "Rename new file (_1, _2…)",
-        ]);
-        dupe_dropdown.set_selected(0);
-        opt_box.append(&dupe_dropdown);
-
-        opt_box.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-
-        let delete_row = gtk::Box::builder()
-            .orientation(gtk::Orientation::Horizontal)
-            .spacing(10)
-            .build();
-        let delete_text = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .hexpand(true)
-            .spacing(2)
-            .build();
-        delete_text.append(
-            &gtk::Label::builder()
-                .label("Delete after import")
-                .xalign(0.0)
-                .css_classes(["heading"])
-                .build(),
-        );
-        delete_text.append(
-            &gtk::Label::builder()
-                .label("Resets to OFF each session · verifies BLAKE3")
-                .xalign(0.0)
-                .css_classes(["caption", "dim-label"])
-                .build(),
-        );
-        let delete_switch = gtk::Switch::builder()
-            .active(false)
-            .valign(gtk::Align::Center)
-            .build();
-        delete_switch.update_property(&[gtk::accessible::Property::Label(
-            "Delete originals after verified import",
-        )]);
-        delete_row.append(&delete_text);
-        delete_row.append(&delete_switch);
-        opt_box.append(&delete_row);
-
-        options_popover.set_child(Some(&opt_box));
-
-        let options_btn = gtk::MenuButton::builder()
-            .child(&options_btn_box)
-            .popover(&options_popover)
-            .tooltip_text("Import options (template, duplicates, delete after import)")
-            .build();
+        let options_btn = gtk::Button::with_mnemonic("Import _Options…");
         controls.append(&options_btn);
 
-        let template_hint = gtk::Label::builder()
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .css_classes(["caption", "dim-label"])
-            .build();
-        controls.append(&template_hint);
+        controls.append(&gtk::Box::builder().hexpand(true).build());
 
-        let delete_pill = gtk::Label::builder()
-            .label("⚠ Delete after import")
+        let delete_notice = gtk::Box::builder()
+            .spacing(6)
+            .margin_end(6)
             .visible(false)
-            .css_classes(["delete-warning-pill"])
+            .css_classes(["error"])
             .build();
-        controls.append(&delete_pill);
+        delete_notice.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+        delete_notice.append(
+            &gtk::Label::builder()
+                .label("Originals will be deleted")
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build(),
+        );
+        controls.append(&delete_notice);
+
+        // Options dialog, kept for the lifetime of the bar so choices persist.
+        let builder =
+            gtk::Builder::from_resource("/io/github/ranjandas/Offload/ui/import_options.ui");
+        let options_dialog: adw::Dialog = builder
+            .object("import_options_dialog")
+            .expect("import_options_dialog missing");
+        let template_row: adw::ComboRow = builder
+            .object("template_row")
+            .expect("template_row missing");
+        let duplicate_row: adw::ComboRow = builder
+            .object("duplicate_row")
+            .expect("duplicate_row missing");
+        let delete_row: adw::SwitchRow = builder.object("delete_row").expect("delete_row missing");
+        template_row.set_model(Some(&template_model()));
+        template_row.set_selected(SubfolderTemplate::default().index());
 
         let import_btn = gtk::Button::builder()
             .label("Import All")
@@ -306,10 +227,10 @@ impl ImportBar {
             dest_label,
             dest_popover: dest_popover.clone(),
             presets_box,
-            template_hint,
-            preview_label,
-            delete_switch,
-            delete_pill,
+            options_dialog,
+            template_row,
+            delete_row,
+            delete_notice,
             import_btn,
             progress_file_label,
             progress_stats_label,
@@ -348,11 +269,20 @@ impl ImportBar {
             });
         }
 
-        // Template dropdown
+        // Options dialog
         {
             let this = Rc::clone(&bar);
-            template_dropdown.connect_selected_notify(move |dd| {
-                let idx = dd.selected() as usize;
+            let win = parent_window.clone();
+            options_btn.connect_clicked(move |_| {
+                this.options_dialog.present(Some(&win));
+            });
+        }
+
+        // Subfolder template
+        {
+            let this = Rc::clone(&bar);
+            bar.template_row.connect_selected_notify(move |row| {
+                let idx = row.selected() as usize;
                 let tmpl = SubfolderTemplate::ALL
                     .get(idx)
                     .copied()
@@ -367,14 +297,13 @@ impl ImportBar {
         // Duplicate mode dropdown
         {
             let this = Rc::clone(&bar);
-            dupe_dropdown.connect_selected_notify(move |dd| {
-                let mode = if dd.selected() == 1 {
+            duplicate_row.connect_selected_notify(move |row| {
+                let mode = if row.selected() == 1 {
                     DuplicateMode::Rename
                 } else {
                     DuplicateMode::Skip
                 };
                 this.duplicate_mode.set(mode);
-                this.update_preview();
                 this.apply_counts();
             });
         }
@@ -382,10 +311,9 @@ impl ImportBar {
         // Delete-after-import switch
         {
             let this = Rc::clone(&bar);
-            bar.delete_switch.connect_state_set(move |_, active| {
-                this.delete_after.set(active);
-                this.delete_pill.set_visible(active);
-                gtk::glib::Propagation::Proceed
+            bar.delete_row.connect_active_notify(move |row| {
+                this.delete_after.set(row.is_active());
+                this.delete_notice.set_visible(row.is_active());
             });
         }
 
@@ -418,8 +346,8 @@ impl ImportBar {
 
     pub fn reset_delete_after_import(&self) {
         self.delete_after.set(false);
-        self.delete_switch.set_active(false);
-        self.delete_pill.set_visible(false);
+        self.delete_row.set_active(false);
+        self.delete_notice.set_visible(false);
     }
 
     pub fn set_presets(self: &Rc<Self>, presets: &[CameraPreset], default_dest: &std::path::Path) {
@@ -482,6 +410,10 @@ impl ImportBar {
         *self.dest_root.borrow_mut() = path.clone();
         self.update_preview();
         (self.callbacks.on_destination_changed)(path, self.template.get());
+    }
+
+    pub fn set_template(&self, template: SubfolderTemplate) {
+        self.template_row.set_selected(template.index());
     }
 
     pub fn current_options(&self) -> ImportOptions {
@@ -553,21 +485,26 @@ impl ImportBar {
             &dev_name,
             "DSC_0404.NEF",
         );
-        self.preview_label.set_label(&format_short_path(&sample));
-        let dupe_text = match self.duplicate_mode.get() {
-            DuplicateMode::Skip => "Skip duplicates",
-            DuplicateMode::Rename => "Rename duplicates",
-        };
-        self.template_hint
-            .set_label(&format!("{} · {}", tmpl.label(), dupe_text));
+        self.template_row
+            .set_subtitle(&format!("Example: {}", format_short_path(&sample)));
     }
 }
 
+/// Names of the subfolder templates, in `SubfolderTemplate::ALL` order.
+pub fn template_model() -> gtk::StringList {
+    let labels: Vec<&str> = SubfolderTemplate::ALL.iter().map(|t| t.label()).collect();
+    gtk::StringList::new(&labels)
+}
+
+/// Shorten a path for display. Paths inside the home folder are shown relative to it.
 pub fn format_short_path(path: &std::path::Path) -> String {
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
         && let Ok(rel) = path.strip_prefix(&home)
     {
-        return format!("~/{}", rel.to_string_lossy());
+        if rel.as_os_str().is_empty() {
+            return "Home".to_string();
+        }
+        return rel.to_string_lossy().into_owned();
     }
     path.to_string_lossy().into_owned()
 }

@@ -1,0 +1,49 @@
+using Gtk 4.0;
+using Adw 1;
+
+Adw.Dialog import_options_dialog {
+  title: "Import Options";
+  content-width: 480;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: Adw.PreferencesPage {
+      Adw.PreferencesGroup {
+        title: "Folders";
+
+        Adw.ComboRow template_row {
+          title: "_Sort Into Folders By";
+          use-underline: true;
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: "Duplicates";
+
+        Adw.ComboRow duplicate_row {
+          title: "_When a File Was Already Imported";
+          subtitle: "Compares the contents, not just the name";
+          use-underline: true;
+          model: Gtk.StringList {
+            strings [
+              "Skip It",
+              "Keep Both",
+            ]
+          };
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: "Originals";
+
+        Adw.SwitchRow delete_row {
+          title: "_Delete After Import";
+          subtitle: "Each copy is checked before its original is deleted. Turns off again when the device changes.";
+          use-underline: true;
+        }
+      }
+    };
+  };
+}
