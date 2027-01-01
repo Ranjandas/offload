@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use crate::camera_gphoto::DetectedCamera;
+use crate::camera_gphoto::{DetectedCamera, is_usb_port};
 use crate::device::{
     Device, DeviceInfo, DeviceKind, MediaFile, MediaItem, ScanOptions, group_media_files,
 };
@@ -156,6 +156,7 @@ pub fn detect_cameras_native() -> Result<Vec<DetectedCamera>> {
     if rc < 0 {
         return Err(OffloadError::Camera(error_string(rc)));
     }
+    cameras.retain(|camera| is_usb_port(&camera.port));
     Ok(cameras)
 }
 
