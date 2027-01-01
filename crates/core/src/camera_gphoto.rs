@@ -78,6 +78,14 @@ fn map_gphoto_error(model: &str, stderr: &str) -> OffloadError {
     }
 }
 
+/// Whether a gphoto2 port belongs to a camera connected by USB.
+///
+/// gphoto2 also reports every mounted volume with a `DCIM` folder as a "Mass Storage
+/// Camera" on a `disk:` port. Those are already listed as storage devices.
+pub(crate) fn is_usb_port(port: &str) -> bool {
+    port.starts_with("usb:")
+}
+
 /// Parse stdout of `gphoto2 --auto-detect`.
 pub fn parse_auto_detect(stdout: &str) -> Vec<DetectedCamera> {
     let mut cameras = Vec::new();
@@ -99,7 +107,7 @@ pub fn parse_auto_detect(stdout: &str) -> Vec<DetectedCamera> {
         if let Some((model, port)) = split_last_column(trimmed)
             && !model.is_empty()
             && !port.is_empty()
-            && port.contains(':')
+            && is_usb_port(port)
         {
             cameras.push(DetectedCamera {
                 model: model.to_string(),
@@ -482,6 +490,23 @@ Fujifilm X-T4                  usb:001,007
                     port: "usb:001,007".into(),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn auto_detect_ignores_mounted_memory_cards() {
+        let sample = "\
+Model                          Port
+----------------------------------------------------------
+Mass Storage Camera            disk:/run/media/user/64 GB Volume
+Nikon Zf                       usb:001,004
+";
+        assert_eq!(
+            parse_auto_detect(sample),
+            vec![DetectedCamera {
+                model: "Nikon Zf".into(),
+                port: "usb:001,004".into(),
+            }]
         );
     }
 

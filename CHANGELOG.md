@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed a crash when changing Group RAW and JPEG Pairs, or pressing Retry, with a device open.
 - Messages are no longer blank when a device or folder name contains `&` or `<`.
 - Opening Offload again returns to the open window instead of adding a second one.
+- A memory card no longer also appears as a "Mass Storage Camera".
 
 ## [0.1.1] - 2027-01-01
 
