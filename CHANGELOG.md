@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening Offload again returns to the open window instead of adding a second one.
 - A memory card no longer also appears as a "Mass Storage Camera".
 - The memory card icon is now visible in the light style.
+- Dates follow your time zone. Photos could be listed under the wrong day, and imported ones could appear as not imported.
 
 ## [0.1.1] - 2027-01-01
 

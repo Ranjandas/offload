@@ -92,12 +92,20 @@ impl DateParts {
         Some(Self { year, month, day })
     }
 
-    /// Convert a `SystemTime` into a UTC calendar date (Howard Hinnant's algorithm).
+    /// Convert a `SystemTime` into a calendar date in the computer's time zone.
+    ///
+    /// EXIF dates are local to the camera, so a UTC date would differ from them
+    /// for part of the day.
     pub fn from_system_time(time: SystemTime) -> Self {
         let secs = match time.duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs() as i64,
             Err(e) => -(e.duration().as_secs() as i64),
         };
+        Self::from_unix_secs(secs + local_utc_offset(secs))
+    }
+
+    /// Convert seconds since the Unix epoch into a date (Howard Hinnant's algorithm).
+    fn from_unix_secs(secs: i64) -> Self {
         let days = secs.div_euclid(86_400);
         let z = days + 719_468;
         let era = z.div_euclid(146_097);
@@ -110,6 +118,19 @@ impl DateParts {
         let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
         let year = (y + i64::from(month <= 2)) as i32;
         Self { year, month, day }
+    }
+}
+
+/// Seconds to add to UTC to get local time at the given moment, daylight saving included.
+fn local_utc_offset(secs: i64) -> i64 {
+    let time = secs as libc::time_t;
+    let mut local = std::mem::MaybeUninit::<libc::tm>::zeroed();
+    // Safety: both pointers are valid for the call, and `tm` is valid when zeroed.
+    unsafe {
+        if libc::localtime_r(&time, local.as_mut_ptr()).is_null() {
+            return 0;
+        }
+        local.assume_init().tm_gmtoff
     }
 }
 
@@ -274,8 +295,9 @@ mod tests {
     #[test]
     fn resolves_all_four_templates_with_exif_and_fallbacks() {
         let base = Path::new("/photos");
-        // 2026-12-31 00:00:00 UTC
-        let mtime = UNIX_EPOCH + Duration::from_secs(1_798_675_200);
+        // 2026-12-31 12:00:00 local time
+        let noon = 1_798_675_200 + 43_200;
+        let mtime = UNIX_EPOCH + Duration::from_secs((noon - local_utc_offset(noon)) as u64);
 
         assert_eq!(
             resolve_destination_dir(
@@ -333,6 +355,31 @@ mod tests {
             ),
             PathBuf::from("/photos/XT4_CARD/2025-04")
         );
+    }
+
+    #[test]
+    fn file_dates_use_the_local_time_zone() {
+        // Child processes, because the time zone is read from the environment.
+        const PROBE: &str = "OFFLOAD_TEST_LOCAL_DATE";
+        // 2026-09-11 23:14:00 UTC, which is 09:14 on 12 September in Melbourne.
+        let time = UNIX_EPOCH + Duration::from_secs(1_789_168_440);
+        if let Ok(expected) = std::env::var(PROBE) {
+            let date = DateParts::from_system_time(time);
+            assert_eq!(date.day.to_string(), expected);
+            return;
+        }
+        for (zone, day) in [("AEST-10", "12"), ("UTC0", "11"), ("PST8", "11")] {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "templates::tests::file_dates_use_the_local_time_zone",
+                ])
+                .env("TZ", zone)
+                .env(PROBE, day)
+                .status()
+                .unwrap();
+            assert!(status.success(), "wrong date in {zone}");
+        }
     }
 
     #[test]
