@@ -5,25 +5,32 @@ Adw.ApplicationWindow window {
   title: "Offload";
   default-width: 1180;
   default-height: 740;
+  width-request: 360;
+  height-request: 294;
+
+  Adw.Breakpoint narrow_breakpoint {
+    condition ("max-width: 640sp")
+
+    setters {
+      split_view.collapsed: true;
+    }
+  }
 
   content: Adw.ToastOverlay toast_overlay {
-    child: Adw.NavigationSplitView split_view {
-      min-sidebar-width: 240;
-      max-sidebar-width: 300;
-      sidebar-width-fraction: 0.24;
+    child: Gtk.Stack window_stack {
+      transition-type: crossfade;
 
-      sidebar: Adw.NavigationPage {
-        title: "Offload";
+      Gtk.StackPage {
+        name: "welcome";
 
         child: Adw.ToolbarView {
           [top]
           Adw.HeaderBar {
-            show-end-title-buttons: false;
-
             [start]
-            Gtk.Button open_folder_sidebar_btn {
+            Gtk.Button {
               icon-name: "folder-open-symbolic";
               tooltip-text: "Open Folder…";
+              action-name: "win.open-folder";
 
               accessibility {
                 label: "Open folder";
@@ -31,7 +38,7 @@ Adw.ApplicationWindow window {
             }
 
             [end]
-            Gtk.MenuButton main_menu_btn {
+            Gtk.MenuButton {
               icon-name: "open-menu-symbolic";
               tooltip-text: "Main Menu";
               menu-model: primary_menu;
@@ -43,89 +50,147 @@ Adw.ApplicationWindow window {
             }
           }
 
-          content: Gtk.Box sidebar_container {
-            orientation: vertical;
+          content: Adw.StatusPage {
+            icon-name: "io.github.ranjandas.Offload";
+            title: "Connect a Camera";
+            description: "Plug in a camera or insert a memory card to import its photos";
+
+            child: Gtk.Button {
+              label: "_Open Folder…";
+              use-underline: true;
+              halign: center;
+              action-name: "win.open-folder";
+
+              styles [
+                "pill",
+                "suggested-action",
+              ]
+            };
           };
         };
-      };
+      }
 
-      content: Adw.NavigationPage {
-        title: "Photos";
+      Gtk.StackPage {
+        name: "browser";
 
-        child: Adw.ToolbarView {
-          [top]
-          Adw.HeaderBar content_header {
-            [start]
-            Gtk.Button view_mode_btn {
-              icon-name: "view-list-symbolic";
-              tooltip-text: "List View";
+          child: Adw.NavigationSplitView split_view {
+            min-sidebar-width: 240;
+            max-sidebar-width: 300;
+            sidebar-width-fraction: 0.24;
 
-              accessibility {
-                label: "List view";
-              }
-            }
-
-            [start]
-            Gtk.MenuButton filter_btn {
-              icon-name: "funnel-symbolic";
-              popover: filter_popover;
-              tooltip-text: "Filter";
-
-              accessibility {
-                label: "Filter";
-              }
-            }
-
-            title-widget: Adw.WindowTitle header_title {
+            sidebar: Adw.NavigationPage {
               title: "Offload";
-              subtitle: "No device selected";
+
+              child: Adw.ToolbarView {
+                [top]
+                Adw.HeaderBar {
+                  [start]
+                  Gtk.Button open_folder_sidebar_btn {
+                    icon-name: "folder-open-symbolic";
+                    tooltip-text: "Open Folder…";
+
+                    accessibility {
+                      label: "Open folder";
+                    }
+                  }
+
+                  [end]
+                  Gtk.MenuButton main_menu_btn {
+                    icon-name: "open-menu-symbolic";
+                    tooltip-text: "Main Menu";
+                    menu-model: primary_menu;
+                    primary: true;
+
+                    accessibility {
+                      label: "Main menu";
+                    }
+                  }
+                }
+
+                content: Gtk.Box sidebar_container {
+                  orientation: vertical;
+                };
+              };
             };
 
-            [end]
-            Gtk.MenuButton view_menu_btn {
-              icon-name: "view-more-symbolic";
-              tooltip-text: "View Menu";
-              menu-model: view_menu;
+            content: Adw.NavigationPage {
+              title: "Photos";
 
-              accessibility {
-                label: "View menu";
-              }
-            }
-          }
+              child: Adw.ToolbarView {
+                [top]
+                Adw.HeaderBar content_header {
+                  [start]
+                  Gtk.Button view_mode_btn {
+                    icon-name: "view-list-symbolic";
+                    tooltip-text: "List View";
 
-          content: Gtk.Box content_root {
-            orientation: vertical;
-            vexpand: true;
-            hexpand: true;
+                    accessibility {
+                      label: "List view";
+                    }
+                  }
 
-            Adw.Banner status_banner {
-              revealed: false;
-              button-label: "Retry";
-            }
+                  [start]
+                  Gtk.MenuButton filter_btn {
+                    icon-name: "funnel-symbolic";
+                    popover: filter_popover;
+                    tooltip-text: "Filter";
 
-            Gtk.Stack main_stack {
-              vexpand: true;
-              hexpand: true;
-              transition-type: crossfade;
+                    accessibility {
+                      label: "Filter";
+                    }
+                  }
 
-              Gtk.StackPage {
-                name: "scanning";
-
-                child: Adw.StatusPage scanning_page {
-                  title: "Scanning…";
-                  description: "Reading media from your device";
-
-                  child: Adw.Spinner {
-                    width-request: 32;
-                    height-request: 32;
-                    halign: center;
+                  title-widget: Adw.WindowTitle header_title {
+                    title: "Offload";
                   };
+
+                  [end]
+                  Gtk.MenuButton view_menu_btn {
+                    icon-name: "view-more-symbolic";
+                    tooltip-text: "View Menu";
+                    menu-model: view_menu;
+
+                    accessibility {
+                      label: "View menu";
+                    }
+                  }
+                }
+
+                content: Gtk.Box content_root {
+                  orientation: vertical;
+                  vexpand: true;
+                  hexpand: true;
+
+                  Adw.Banner status_banner {
+                    revealed: false;
+                    button-label: "Retry";
+                  }
+
+                  Gtk.Stack main_stack {
+                    vexpand: true;
+                    hexpand: true;
+                    transition-type: crossfade;
+
+                    Gtk.StackPage {
+                      name: "scanning";
+
+                      child: Adw.StatusPage scanning_page {
+                        title: "Scanning…";
+                        description: "Reading media from your device";
+
+                        child: Adw.Spinner {
+                          width-request: 32;
+                          height-request: 32;
+                          halign: center;
+                        };
+                      };
+                    }
+                  }
                 };
-              }
-            }
+              };
+            };
           };
-        };
-      };
+      }
     };
   };
 }

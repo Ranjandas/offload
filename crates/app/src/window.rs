@@ -34,6 +34,8 @@ pub struct WindowState {
     pub status_banner: adw::Banner,
     pub scanning_page: adw::StatusPage,
     pub main_stack: gtk::Stack,
+    pub no_items_page: adw::StatusPage,
+    pub split_view: adw::NavigationSplitView,
     pub filter_btn: gtk::MenuButton,
     pub filter_types_box: gtk::Box,
     pub hide_imported_switch: gtk::Switch,
@@ -108,19 +110,42 @@ pub fn build_and_present(app: &adw::Application) {
 
     let empty_builder =
         gtk::Builder::from_resource("/io/github/ranjandas/Offload/ui/empty_state.ui");
-    let empty_state_page: adw::StatusPage = empty_builder
-        .object("empty_state_page")
-        .expect("empty_state_page missing");
-    let empty_open_folder_btn: gtk::Button = empty_builder
-        .object("empty_open_folder_btn")
-        .expect("empty_open_folder_btn missing");
+    let no_device_page: adw::StatusPage = empty_builder
+        .object("no_device_page")
+        .expect("no_device_page missing");
+    let no_items_page: adw::StatusPage = empty_builder
+        .object("no_items_page")
+        .expect("no_items_page missing");
+    let window_stack: gtk::Stack = builder
+        .object("window_stack")
+        .expect("window_stack missing");
+    let split_view: adw::NavigationSplitView =
+        builder.object("split_view").expect("split_view missing");
+    let narrow_breakpoint: adw::Breakpoint = builder
+        .object("narrow_breakpoint")
+        .expect("narrow_breakpoint missing");
+    let view_menu_btn: gtk::MenuButton = builder
+        .object("view_menu_btn")
+        .expect("view_menu_btn missing");
 
     let default_dest =
         preferences::load_default_import_folder().unwrap_or_else(default_pictures_dir);
     let initial_presets = preferences::load_camera_presets();
     let browser = MediaBrowser::new(default_dest.clone());
 
-    main_stack.add_named(&empty_state_page, Some("empty"));
+    // View controls only make sense while photos, or an empty result, are shown.
+    {
+        let view_mode_btn = view_mode_btn.clone();
+        let filter_btn = filter_btn.clone();
+        main_stack.connect_visible_child_name_notify(move |stack| {
+            let browsing = is_browsing(stack);
+            view_mode_btn.set_visible(browsing);
+            filter_btn.set_visible(browsing);
+            view_menu_btn.set_visible(browsing);
+        });
+    }
+    main_stack.add_named(&no_device_page, Some("empty"));
+    main_stack.add_named(&no_items_page, Some("no-items"));
     main_stack.add_named(&browser.root, Some("device"));
     main_stack.set_visible_child_name("empty");
 
@@ -144,6 +169,13 @@ pub fn build_and_present(app: &adw::Application) {
             if let Some(state) = slot_removed.get() {
                 on_device_removed(state, &device_id);
             }
+        }),
+        on_activate: {
+            let split_view = split_view.clone();
+            Box::new(move || split_view.set_show_content(true))
+        },
+        on_devices_changed: Box::new(move |has_devices| {
+            window_stack.set_visible_child_name(if has_devices { "browser" } else { "welcome" });
         }),
     });
 
@@ -178,6 +210,13 @@ pub fn build_and_present(app: &adw::Application) {
     import_bar.set_presets(&initial_presets, &default_dest);
     content_root.append(&import_bar.root);
 
+    {
+        let bar = Rc::clone(&import_bar);
+        narrow_breakpoint.connect_apply(move |_| bar.set_compact(true));
+        let bar = Rc::clone(&import_bar);
+        narrow_breakpoint.connect_unapply(move |_| bar.set_compact(false));
+    }
+
     let state = Rc::new(WindowState {
         window: window.clone(),
         toast_overlay,
@@ -185,6 +224,8 @@ pub fn build_and_present(app: &adw::Application) {
         status_banner: status_banner.clone(),
         scanning_page,
         main_stack,
+        no_items_page,
+        split_view,
         filter_btn,
         filter_types_box,
         hide_imported_switch: hide_imported_switch.clone(),
@@ -243,7 +284,7 @@ pub fn build_and_present(app: &adw::Application) {
     let select_all_counts = select_all_action.clone();
     let select_none_counts = select_none_action.clone();
     state.browser.set_on_selection_changed(move |counts| {
-        let browsing = state_counts.main_stack.visible_child_name().as_deref() == Some("device");
+        let browsing = is_browsing(&state_counts.main_stack);
         select_all_counts.set_enabled(browsing && counts.selected < counts.shown);
         select_none_counts.set_enabled(browsing && counts.selected > 0);
 
@@ -266,6 +307,7 @@ pub fn build_and_present(app: &adw::Application) {
             format!("{subtitle} · {}", filter.button_label(hide))
         };
         state_counts.header_title.set_subtitle(&subtitle);
+        show_items_or_placeholder(&state_counts, counts.shown == 0);
         state_counts.import_bar.update_counts(counts);
     });
 
@@ -274,7 +316,7 @@ pub fn build_and_present(app: &adw::Application) {
     state
         .main_stack
         .connect_visible_child_name_notify(move |stack| {
-            if stack.visible_child_name().as_deref() != Some("device") {
+            if !is_browsing(stack) {
                 select_all_action.set_enabled(false);
                 select_none_action.set_enabled(false);
             }
@@ -318,11 +360,6 @@ pub fn build_and_present(app: &adw::Application) {
         open_folder_dialog(&state_open);
     });
 
-    let state_empty_open = Rc::clone(&state);
-    empty_open_folder_btn.connect_clicked(move |_| {
-        open_folder_dialog(&state_empty_open);
-    });
-
     // The window shows the same result, so drop the notification once it is seen.
     window.connect_is_active_notify(|win| {
         if win.is_active()
@@ -345,6 +382,38 @@ pub fn build_and_present(app: &adw::Application) {
     });
 
     window.present();
+}
+
+fn is_browsing(stack: &gtk::Stack) -> bool {
+    matches!(
+        stack.visible_child_name().as_deref(),
+        Some("device" | "no-items")
+    )
+}
+
+/// Swap the photo view for a placeholder when a scanned device has nothing to show.
+fn show_items_or_placeholder(state: &Rc<WindowState>, is_empty: bool) {
+    if !is_browsing(&state.main_stack) {
+        return;
+    }
+    if !is_empty {
+        state.main_stack.set_visible_child_name("device");
+        return;
+    }
+    let (title, description) = if state.browser.has_items() {
+        (
+            "No Matching Photos",
+            "Change or reset the filter to see more",
+        )
+    } else {
+        (
+            "No Photos Found",
+            "This device has no photos or videos to import",
+        )
+    };
+    state.no_items_page.set_title(title);
+    state.no_items_page.set_description(Some(description));
+    state.main_stack.set_visible_child_name("no-items");
 }
 
 fn wire_actions(state: &Rc<WindowState>) {
@@ -448,6 +517,7 @@ fn open_folder_dialog(state: &Rc<WindowState>) {
             Ok(file) => {
                 if let Some(path) = file.path() {
                     state_clone.sidebar.add_local_folder(path);
+                    state_clone.split_view.set_show_content(true);
                 }
             }
             Err(err) => {
@@ -976,7 +1046,8 @@ fn clear_active_device(state: &Rc<WindowState>) {
     state.import_bar.root.set_visible(false);
     state.status_banner.set_revealed(false);
     state.header_title.set_title(offload_core::APP_NAME);
-    state.header_title.set_subtitle("No device selected");
+    state.header_title.set_subtitle("");
+    state.split_view.set_show_content(false);
     state.main_stack.set_visible_child_name("empty");
     state.sidebar.set_camera_polling_paused(false);
 }

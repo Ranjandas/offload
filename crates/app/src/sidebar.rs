@@ -22,6 +22,10 @@ pub struct SidebarCallbacks {
     pub on_select: Box<dyn Fn(SidebarDevice)>,
     pub on_eject: Box<dyn Fn(SidebarDevice)>,
     pub on_removed: Box<dyn Fn(String)>,
+    /// A row was clicked or activated, even if it was already selected.
+    pub on_activate: Box<dyn Fn()>,
+    /// The lists were rebuilt. The argument tells whether any device or folder is listed.
+    pub on_devices_changed: Box<dyn Fn(bool)>,
 }
 
 /// Manages the grouped sidebar lists and live `gio::VolumeMonitor` watching.
@@ -33,7 +37,6 @@ pub struct SidebarController {
     storage_list: gtk::ListBox,
     folders_label: gtk::Label,
     folders_list: gtk::ListBox,
-    empty_label: gtk::Label,
     monitor: gio::VolumeMonitor,
     manual_folders: RefCell<Vec<SidebarDevice>>,
     cameras: RefCell<Vec<SidebarDevice>>,
@@ -66,9 +69,6 @@ impl SidebarController {
         let folders_list: gtk::ListBox = builder
             .object("folders_list")
             .expect("folders_list missing");
-        let empty_label: gtk::Label = builder
-            .object("empty_sidebar_label")
-            .expect("empty_sidebar_label missing");
 
         let controller = Rc::new(Self {
             root,
@@ -78,7 +78,6 @@ impl SidebarController {
             storage_list,
             folders_label,
             folders_list,
-            empty_label,
             monitor: gio::VolumeMonitor::get(),
             manual_folders: RefCell::new(Vec::new()),
             cameras: RefCell::new(Vec::new()),
@@ -98,6 +97,9 @@ impl SidebarController {
     }
 
     fn wire_list_selection(self: &Rc<Self>, list: &gtk::ListBox, active_group: &'static str) {
+        let callbacks = Rc::clone(&self.callbacks);
+        list.connect_row_activated(move |_, _| (callbacks.on_activate)());
+
         let this = Rc::clone(self);
         list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
@@ -314,8 +316,8 @@ impl SidebarController {
         self.rebuild_list(&self.storage_list, &self.storage_label, &mounts);
         self.rebuild_list(&self.folders_list, &self.folders_label, &folders);
 
-        let is_empty = cameras.is_empty() && mounts.is_empty() && folders.is_empty();
-        self.empty_label.set_visible(is_empty);
+        let has_devices = !(cameras.is_empty() && mounts.is_empty() && folders.is_empty());
+        (self.callbacks.on_devices_changed)(has_devices);
     }
 
     fn discover_removable_mounts(&self) -> Vec<SidebarDevice> {
@@ -400,7 +402,7 @@ impl SidebarController {
 
         let icon_name = match dev.info.kind {
             DeviceKind::UsbCamera => "camera-photo-symbolic",
-            DeviceKind::SdCard => "media-flash-sd-mmc-symbolic",
+            DeviceKind::SdCard => "media-flash-symbolic",
             DeviceKind::LocalFolder => "folder-symbolic",
         };
         let icon = gtk::Image::from_icon_name(icon_name);

@@ -1,15 +1,12 @@
 using Gtk 4.0;
 using Adw 1;
 
-Adw.StatusPage empty_state_page {
+Adw.StatusPage no_device_page {
   icon-name: "camera-photo-symbolic";
-  title: "No Camera or SD Card Connected";
-  description: "Connect a camera via USB or insert a memory card to import its photos";
+  title: "No Photos to Show";
+  description: "Choose a camera, memory card or folder from the list";
+}
 
-  child: Gtk.Button empty_open_folder_btn {
-    label: "_Open Folder…";
-    use-underline: true;
-    halign: center;
-    styles ["pill"]
-  };
+Adw.StatusPage no_items_page {
+  icon-name: "image-x-generic-symbolic";
 }

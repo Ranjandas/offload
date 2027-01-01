@@ -86,13 +86,24 @@ pub struct MediaEntry {
 }
 
 impl MediaEntry {
-    pub fn badge_label(&self) -> &'static str {
+    pub fn type_label(&self) -> &'static str {
         match self.item.kind {
-            FileKind::RawPlusJpeg => "RAW+JPG",
+            FileKind::RawPlusJpeg => "RAW+JPEG",
             FileKind::Raw => "RAW",
-            FileKind::Jpeg => "JPG",
-            FileKind::Video => "MOV",
-            FileKind::Other => "IMG",
+            FileKind::Jpeg => "JPEG",
+            FileKind::Video => "Video",
+            FileKind::Other => "Image",
+        }
+    }
+
+    /// Import result to show, if there is anything to say about it.
+    pub fn status_label(&self) -> Option<&'static str> {
+        if self.failed {
+            Some("Failed")
+        } else if self.imported {
+            Some("Imported")
+        } else {
+            None
         }
     }
 
@@ -113,13 +124,74 @@ impl MediaEntry {
         }
     }
 
-    pub fn date_label(&self) -> String {
-        self.item
-            .modified
-            .map(offload_core::DateParts::from_system_time)
-            .map(|d| format!("{:04}-{:02}-{:02}", d.year, d.month, d.day))
-            .unwrap_or_default()
+    /// Short localized date. The year is left out when it is the current one.
+    pub fn date_label(&self) -> Option<String> {
+        let d = offload_core::DateParts::from_system_time(self.item.modified?);
+        let date =
+            glib::DateTime::from_local(d.year, d.month as i32, d.day as i32, 12, 0, 0.0).ok()?;
+        let this_year = glib::DateTime::now_local().is_ok_and(|now| now.year() == date.year());
+        let format = if this_year { "%-d %b" } else { "%-d %b %Y" };
+        date.format(format).ok().map(Into::into)
     }
+
+    /// Caption made of the parts that are known, such as "JPEG · 31 Dec".
+    fn caption(parts: impl IntoIterator<Item = Option<String>>) -> String {
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
+}
+
+/// Thumbnail with a video placeholder behind it and a check mark for selected items.
+fn build_thumbnail(list_item: &gtk::ListItem, width: i32, height: i32) -> gtk::Overlay {
+    let picture = gtk::Picture::builder()
+        .content_fit(gtk::ContentFit::Cover)
+        .can_shrink(true)
+        .build();
+    // The picture is an overlay so that its shape does not affect the thumbnail size.
+    let frame = gtk::Box::builder()
+        .width_request(width)
+        .height_request(height)
+        .build();
+    let overlay = gtk::Overlay::builder()
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["media-thumbnail"])
+        .child(&frame)
+        .build();
+    overlay.add_overlay(&picture);
+
+    let video_icon = gtk::Image::builder()
+        .icon_name("video-x-generic-symbolic")
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build();
+    overlay.add_overlay(&video_icon);
+
+    let check = gtk::Image::builder()
+        .icon_name("object-select-symbolic")
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(4)
+        .margin_end(4)
+        .visible(false)
+        .css_classes(["selection-check"])
+        .build();
+    overlay.add_overlay(&check);
+    list_item
+        .bind_property("selected", &check, "visible")
+        .sync_create()
+        .build();
+
+    overlay
+}
+
+/// The picture and video placeholder inside a thumbnail from [`build_thumbnail`].
+fn thumbnail_parts(overlay: &gtk::Overlay) -> Option<(gtk::Picture, gtk::Image)> {
+    let picture = overlay
+        .child()?
+        .next_sibling()?
+        .downcast::<gtk::Picture>()
+        .ok()?;
+    let video_icon = picture.next_sibling()?.downcast::<gtk::Image>().ok()?;
+    Some((picture, video_icon))
 }
 
 struct ThumbResult {
@@ -226,6 +298,7 @@ impl MediaBrowser {
             .max_columns(8)
             .single_click_activate(false)
             .build();
+        grid_view.add_css_class("media-grid");
         let grid_scroll = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
@@ -394,6 +467,11 @@ impl MediaBrowser {
 
     pub fn select_none(&self) {
         self.selection.unselect_all();
+    }
+
+    /// Whether the device has any media, ignoring the filter.
+    pub fn has_items(&self) -> bool {
+        !self.all_items.borrow().is_empty()
     }
 
     pub fn selected_count(&self) -> usize {
@@ -700,55 +778,9 @@ impl MediaBrowser {
                 .spacing(4)
                 .css_classes(["media-tile"])
                 .build();
-
-            let overlay = gtk::Overlay::builder()
-                .width_request(156)
-                .height_request(104)
-                .build();
-
-            let picture = gtk::Picture::builder()
-                .content_fit(gtk::ContentFit::Cover)
-                .width_request(156)
-                .height_request(104)
-                .can_shrink(true)
-                .build();
-            overlay.set_child(Some(&picture));
-
-            let type_badge = gtk::Label::builder()
-                .halign(gtk::Align::End)
-                .valign(gtk::Align::End)
-                .margin_end(6)
-                .margin_bottom(6)
-                .css_classes(["media-badge"])
-                .build();
-            overlay.add_overlay(&type_badge);
-
-            let status_badge = gtk::Label::builder()
-                .halign(gtk::Align::End)
-                .valign(gtk::Align::Start)
-                .margin_end(6)
-                .margin_top(6)
-                .visible(false)
-                .css_classes(["imported-badge"])
-                .build();
-            overlay.add_overlay(&status_badge);
-
-            let name_label = gtk::Label::builder()
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["caption-heading"])
-                .build();
-
-            let meta_label = gtk::Label::builder()
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["caption", "dim-label"])
-                .build();
-
-            card.append(&overlay);
-            card.append(&name_label);
-            card.append(&meta_label);
-
+            card.append(&build_thumbnail(list_item, 148, 104));
+            card.append(&caption_label(&["caption-heading"]));
+            card.append(&caption_label(&["caption", "dim-label"]));
             list_item.set_child(Some(&card));
         });
 
@@ -761,60 +793,31 @@ impl MediaBrowser {
             let boxed = item_obj.downcast::<glib::BoxedAnyObject>().unwrap();
             let entry = boxed.borrow::<MediaEntry>().clone();
 
-            let card = list_item.child().unwrap().downcast::<gtk::Box>().unwrap();
-            let overlay = card
+            let root = list_item.child().unwrap();
+            let overlay = root
                 .first_child()
                 .unwrap()
                 .downcast::<gtk::Overlay>()
                 .unwrap();
-            let picture = overlay.child().unwrap().downcast::<gtk::Picture>().unwrap();
-            let type_badge = picture
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let status_badge = type_badge
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let name_label = overlay
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let meta_label = name_label
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-
+            let (picture, video_icon) = thumbnail_parts(&overlay).unwrap();
             picture.set_paintable(gdk::Paintable::NONE);
-            type_badge.set_label(entry.badge_label());
-            type_badge.remove_css_class("raw-jpg");
-            type_badge.remove_css_class("video");
-            match entry.item.kind {
-                FileKind::RawPlusJpeg => type_badge.add_css_class("raw-jpg"),
-                FileKind::Video => type_badge.add_css_class("video"),
-                _ => {}
-            }
+            video_icon.set_visible(entry.item.kind == FileKind::Video);
 
-            if entry.failed {
-                status_badge.set_label("Failed");
-                status_badge.set_visible(true);
-            } else if entry.imported {
-                status_badge.set_label("✓ Imported");
-                status_badge.set_visible(true);
-            } else {
-                status_badge.set_visible(false);
-            }
-
+            let name_label = next_label(&overlay);
+            let meta_label = next_label(&name_label);
             name_label.set_label(entry.short_name());
-            meta_label.set_label(&format!(
-                "{} · {}",
-                entry.date_label(),
-                format_bytes(entry.item.total_size())
-            ));
+            // Imported items drop the date to keep the caption on one line.
+            let status = entry.status_label().map(String::from);
+            let date = if status.is_some() {
+                None
+            } else {
+                entry.date_label()
+            };
+            meta_label.set_label(&MediaEntry::caption([
+                status,
+                Some(entry.type_label().to_string()),
+                date,
+            ]));
 
             this.request_thumbnail(&entry, &picture);
         });
@@ -822,15 +825,11 @@ impl MediaBrowser {
         let active_pics = Rc::clone(&self.active_pictures);
         factory.connect_unbind(move |_, obj| {
             let list_item = obj.downcast_ref::<gtk::ListItem>().unwrap();
-            if let Some(card) = list_item
+            if let Some((picture, _)) = list_item
                 .child()
-                .and_then(|c| c.downcast::<gtk::Box>().ok())
-                && let Some(overlay) = card
-                    .first_child()
-                    .and_then(|c| c.downcast::<gtk::Overlay>().ok())
-                && let Some(picture) = overlay
-                    .child()
-                    .and_then(|c| c.downcast::<gtk::Picture>().ok())
+                .and_then(|c| c.first_child())
+                .and_then(|c| c.downcast::<gtk::Overlay>().ok())
+                .and_then(|o| thumbnail_parts(&o))
             {
                 picture.set_paintable(gdk::Paintable::NONE);
                 active_pics.borrow_mut().retain(|(_, _, p, tok)| {
@@ -855,49 +854,35 @@ impl MediaBrowser {
             let row = gtk::Box::builder()
                 .orientation(gtk::Orientation::Horizontal)
                 .spacing(12)
-                .margin_start(12)
-                .margin_end(12)
+                .margin_start(6)
+                .margin_end(6)
                 .margin_top(6)
                 .margin_bottom(6)
                 .build();
 
-            let picture = gtk::Picture::builder()
-                .content_fit(gtk::ContentFit::Cover)
-                .width_request(56)
-                .height_request(38)
-                .can_shrink(true)
-                .build();
-
-            let name_label = gtk::Label::builder()
-                .xalign(0.0)
+            let text = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
                 .hexpand(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["heading"])
+                .valign(gtk::Align::Center)
                 .build();
-
-            let badge = gtk::Label::builder()
-                .width_request(76)
-                .halign(gtk::Align::Center)
-                .css_classes(["media-badge"])
-                .build();
-
-            let size_label = gtk::Label::builder()
-                .width_request(84)
-                .xalign(1.0)
-                .css_classes(["caption", "dim-label"])
-                .build();
+            text.append(&caption_label(&[]));
+            text.append(&caption_label(&["caption", "dim-label"]));
 
             let status_label = gtk::Label::builder()
-                .width_request(84)
                 .xalign(1.0)
                 .css_classes(["caption"])
                 .build();
+            let size_label = gtk::Label::builder()
+                .width_chars(8)
+                .xalign(1.0)
+                .css_classes(["caption", "dim-label", "numeric"])
+                .build();
 
-            row.append(&picture);
-            row.append(&name_label);
-            row.append(&badge);
-            row.append(&size_label);
+            row.append(&build_thumbnail(list_item, 64, 44));
+            row.append(&text);
             row.append(&status_label);
+            row.append(&size_label);
             list_item.set_child(Some(&row));
         });
 
@@ -910,51 +895,33 @@ impl MediaBrowser {
             let boxed = item_obj.downcast::<glib::BoxedAnyObject>().unwrap();
             let entry = boxed.borrow::<MediaEntry>().clone();
 
-            let row = list_item.child().unwrap().downcast::<gtk::Box>().unwrap();
-            let picture = row
+            let root = list_item.child().unwrap();
+            let overlay = root
                 .first_child()
                 .unwrap()
-                .downcast::<gtk::Picture>()
+                .downcast::<gtk::Overlay>()
                 .unwrap();
-            let name_label = picture
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let badge = name_label
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let size_label = badge
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-            let status_label = size_label
-                .next_sibling()
-                .unwrap()
-                .downcast::<gtk::Label>()
-                .unwrap();
-
+            let (picture, video_icon) = thumbnail_parts(&overlay).unwrap();
             picture.set_paintable(gdk::Paintable::NONE);
+            video_icon.set_visible(entry.item.kind == FileKind::Video);
+
+            let text = overlay.next_sibling().unwrap();
+            let name_label = text
+                .first_child()
+                .unwrap()
+                .downcast::<gtk::Label>()
+                .unwrap();
+            let meta_label = next_label(&name_label);
+            let status_label = next_label(&text);
+            let size_label = next_label(&status_label);
+
             name_label.set_label(&entry.display_name());
-            badge.set_label(entry.badge_label());
-            badge.remove_css_class("raw-jpg");
-            badge.remove_css_class("video");
-            match entry.item.kind {
-                FileKind::RawPlusJpeg => badge.add_css_class("raw-jpg"),
-                FileKind::Video => badge.add_css_class("video"),
-                _ => {}
-            }
+            meta_label.set_label(&MediaEntry::caption([
+                Some(entry.type_label().to_string()),
+                entry.date_label(),
+            ]));
+            status_label.set_label(entry.status_label().unwrap_or_default());
             size_label.set_label(&format_bytes(entry.item.total_size()));
-            if entry.failed {
-                status_label.set_label("Failed");
-            } else if entry.imported {
-                status_label.set_label("✓ Imported");
-            } else {
-                status_label.set_label("New");
-            }
 
             this.request_thumbnail(&entry, &picture);
         });
@@ -962,12 +929,11 @@ impl MediaBrowser {
         let active_pics = Rc::clone(&self.active_pictures);
         factory.connect_unbind(move |_, obj| {
             let list_item = obj.downcast_ref::<gtk::ListItem>().unwrap();
-            if let Some(row) = list_item
+            if let Some((picture, _)) = list_item
                 .child()
-                .and_then(|c| c.downcast::<gtk::Box>().ok())
-                && let Some(picture) = row
-                    .first_child()
-                    .and_then(|c| c.downcast::<gtk::Picture>().ok())
+                .and_then(|c| c.first_child())
+                .and_then(|c| c.downcast::<gtk::Overlay>().ok())
+                .and_then(|o| thumbnail_parts(&o))
             {
                 picture.set_paintable(gdk::Paintable::NONE);
                 active_pics.borrow_mut().retain(|(_, _, p, tok)| {
@@ -983,6 +949,21 @@ impl MediaBrowser {
 
         factory
     }
+}
+
+fn caption_label(css_classes: &[&str]) -> gtk::Label {
+    gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(css_classes.to_vec())
+        .build()
+}
+
+fn next_label(widget: &impl IsA<gtk::Widget>) -> gtk::Label {
+    widget
+        .next_sibling()
+        .and_then(|w| w.downcast::<gtk::Label>().ok())
+        .expect("tile layout has a label here")
 }
 
 fn decode_scaled_texture(bytes: &[u8], orientation: Option<u16>) -> Option<gdk::Texture> {
