@@ -59,6 +59,10 @@ Adw.ApplicationWindow window {
             Gtk.Button view_mode_btn {
               icon-name: "view-list-symbolic";
               tooltip-text: "List View";
+
+              accessibility {
+                label: "List view";
+              }
             }
 
             [start]
@@ -66,6 +70,10 @@ Adw.ApplicationWindow window {
               icon-name: "funnel-symbolic";
               popover: filter_popover;
               tooltip-text: "Filter";
+
+              accessibility {
+                label: "Filter";
+              }
             }
 
             title-widget: Adw.WindowTitle header_title {

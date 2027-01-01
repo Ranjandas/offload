@@ -7,22 +7,22 @@ Adw.ShortcutsDialog shortcuts_dialog {
 
     Adw.ShortcutsItem {
       title: "Open Folder";
-      accelerator: "<Control>o";
+      action-name: "win.open-folder";
     }
 
     Adw.ShortcutsItem {
       title: "Import";
-      accelerator: "<Control>i";
+      action-name: "win.import";
     }
 
     Adw.ShortcutsItem {
       title: "Select All";
-      accelerator: "<Control>a";
+      action-name: "win.select-all";
     }
 
     Adw.ShortcutsItem {
       title: "Deselect All";
-      accelerator: "<Shift><Control>a";
+      action-name: "win.select-none";
     }
   }
 
@@ -36,22 +36,22 @@ Adw.ShortcutsDialog shortcuts_dialog {
 
     Adw.ShortcutsItem {
       title: "Preferences";
-      accelerator: "<Control>comma";
+      action-name: "win.preferences";
     }
 
     Adw.ShortcutsItem {
       title: "Keyboard Shortcuts";
-      accelerator: "<Control>question";
+      action-name: "app.shortcuts";
     }
 
     Adw.ShortcutsItem {
       title: "Close Window";
-      accelerator: "<Control>w";
+      action-name: "window.close";
     }
 
     Adw.ShortcutsItem {
       title: "Quit";
-      accelerator: "<Control>q";
+      action-name: "app.quit";
     }
   }
 }

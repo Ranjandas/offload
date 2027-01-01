@@ -216,8 +216,31 @@ pub fn build_and_present(app: &adw::Application) {
         }
     });
 
+    let select_all_action = gio::SimpleAction::new("select-all", None);
+    let select_none_action = gio::SimpleAction::new("select-none", None);
+    select_all_action.set_enabled(false);
+    select_none_action.set_enabled(false);
+
+    let browser_clone = Rc::clone(&state.browser);
+    select_all_action.connect_activate(move |_, _| {
+        browser_clone.select_all();
+    });
+    state.window.add_action(&select_all_action);
+
+    let browser_clone = Rc::clone(&state.browser);
+    select_none_action.connect_activate(move |_, _| {
+        browser_clone.select_none();
+    });
+    state.window.add_action(&select_none_action);
+
     let state_counts = Rc::clone(&state);
+    let select_all_counts = select_all_action.clone();
+    let select_none_counts = select_none_action.clone();
     state.browser.set_on_selection_changed(move |counts| {
+        let browsing = state_counts.main_stack.visible_child_name().as_deref() == Some("device");
+        select_all_counts.set_enabled(browsing && counts.selected < counts.shown);
+        select_none_counts.set_enabled(browsing && counts.selected > 0);
+
         let subtitle = if counts.selected > 0 {
             format!("{} of {} selected", counts.selected, counts.shown)
         } else if counts.shown_imported > 0 {
@@ -240,6 +263,17 @@ pub fn build_and_present(app: &adw::Application) {
         state_counts.import_bar.update_counts(counts);
     });
 
+    // While scanning or after a failed scan, the browser still holds the items
+    // of the previous device, so there is nothing visible to select.
+    state
+        .main_stack
+        .connect_visible_child_name_notify(move |stack| {
+            if stack.visible_child_name().as_deref() != Some("device") {
+                select_all_action.set_enabled(false);
+                select_none_action.set_enabled(false);
+            }
+        });
+
     let browser_view = Rc::clone(&state.browser);
     let showing_grid = Cell::new(true);
     view_mode_btn.connect_clicked(move |btn| {
@@ -247,13 +281,14 @@ pub fn build_and_present(app: &adw::Application) {
         showing_grid.set(grid);
         browser_view.set_view_mode(grid);
         // The button always offers the view that is not showing.
-        let (icon, tooltip) = if grid {
-            ("view-list-symbolic", "List View")
+        let (icon, tooltip, label) = if grid {
+            ("view-list-symbolic", "List View", "List view")
         } else {
-            ("view-grid-symbolic", "Grid View")
+            ("view-grid-symbolic", "Grid View", "Grid view")
         };
         btn.set_icon_name(icon);
         btn.set_tooltip_text(Some(tooltip));
+        btn.update_property(&[gtk::accessible::Property::Label(label)]);
     });
 
     let state_filter_switch = Rc::clone(&state);
@@ -304,20 +339,6 @@ fn wire_actions(state: &Rc<WindowState>) {
         open_folder_dialog(&state_clone);
     });
     state.window.add_action(&open_action);
-
-    let select_all_action = gio::SimpleAction::new("select-all", None);
-    let browser_clone = Rc::clone(&state.browser);
-    select_all_action.connect_activate(move |_, _| {
-        browser_clone.select_all();
-    });
-    state.window.add_action(&select_all_action);
-
-    let select_none_action = gio::SimpleAction::new("select-none", None);
-    let browser_clone = Rc::clone(&state.browser);
-    select_none_action.connect_activate(move |_, _| {
-        browser_clone.select_none();
-    });
-    state.window.add_action(&select_none_action);
 
     let import_action = gio::SimpleAction::new("import", None);
     let state_import = Rc::clone(state);
