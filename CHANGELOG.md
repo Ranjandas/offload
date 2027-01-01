@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - The default subfolder and thumbnail storage limit chosen in Preferences are now applied. They were saved but ignored.
 - Fixed a crash when changing Group RAW and JPEG Pairs, or pressing Retry, with a device open.
+- Messages are no longer blank when a device or folder name contains `&` or `<`.
 
 ## [0.1.1] - 2027-01-01
 

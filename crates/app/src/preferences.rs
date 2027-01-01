@@ -11,6 +11,7 @@ use crate::import_bar::{count_label, format_short_path, template_model};
 use crate::sidebar::format_bytes;
 
 const CACHE_LIMIT_OPTIONS_MB: [u32; 4] = [128, 256, 512, 1024];
+const NOTHING_STORED: &str = "Nothing stored";
 
 /// Look up the app's `GSettings` safely (returns `None` when running uninstalled
 /// without compiled schemas on `GSETTINGS_SCHEMA_DIR`).
@@ -162,11 +163,16 @@ pub fn present_preferences(
         .unwrap_or(1) as u32;
     cache_limit_row.set_selected(limit_idx);
 
-    cache_limit_row.set_subtitle(&format!(
-        "{} used by {}",
-        format_bytes(cache_stats.bytes_used),
-        count_label(cache_stats.item_count, "thumbnail", "thumbnails")
-    ));
+    if cache_stats.item_count == 0 {
+        cache_limit_row.set_subtitle(NOTHING_STORED);
+    } else {
+        cache_limit_row.set_subtitle(&format!(
+            "{} used by {}",
+            format_bytes(cache_stats.bytes_used),
+            count_label(cache_stats.item_count, "thumbnail", "thumbnails")
+        ));
+    }
+    clear_cache_row.set_sensitive(cache_stats.item_count > 0);
 
     // Initial preset list render
     rebuild_preset_rows(
@@ -296,9 +302,10 @@ pub fn present_preferences(
         let cbs = Rc::clone(&callbacks);
         let usage = cache_limit_row.clone();
         let dlg = dialog.clone();
-        clear_cache_row.connect_activated(move |_| match (cbs.on_clear_cache)() {
+        clear_cache_row.connect_activated(move |row| match (cbs.on_clear_cache)() {
             Ok(()) => {
-                usage.set_subtitle("Nothing stored");
+                usage.set_subtitle(NOTHING_STORED);
+                row.set_sensitive(false);
                 dlg.add_toast(adw::Toast::new("Thumbnails cleared"));
             }
             Err(err) => {

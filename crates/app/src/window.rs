@@ -842,6 +842,7 @@ fn start_import(state: &Rc<WindowState>, targets: Vec<MediaItem>, options: Impor
                         }
                         let toast = adw::Toast::builder()
                             .title(msg)
+                            .use_markup(false)
                             .button_label("Open Folder")
                             .build();
                         let dest_uri = format!("file://{}", dest_for_toast.to_string_lossy());
@@ -935,6 +936,11 @@ fn rebuild_filter_popover(state: &Rc<WindowState>) {
     update_filter_indicator(state);
 }
 
+/// A toast whose text may hold a device name, which must not be parsed as markup.
+fn text_toast(text: &str) -> adw::Toast {
+    adw::Toast::builder().title(text).use_markup(false).build()
+}
+
 fn clear_active_device(state: &Rc<WindowState>) {
     state.browser.cancel_pending();
     if let Some(token) = state.import_cancel.borrow().as_ref() {
@@ -965,7 +971,7 @@ fn on_device_removed(state: &Rc<WindowState>, device_id: &str) {
         clear_active_device(state);
         state
             .toast_overlay
-            .add_toast(adw::Toast::new(&format!("{name} disconnected")));
+            .add_toast(text_toast(&format!("{name} disconnected")));
     }
 }
 
@@ -983,7 +989,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
         }
         state
             .toast_overlay
-            .add_toast(adw::Toast::new(&format!("{name} can be unplugged")));
+            .add_toast(text_toast(&format!("{name} can be unplugged")));
         return;
     }
 
@@ -1005,7 +1011,7 @@ fn on_device_eject(state: &Rc<WindowState>, dev: SidebarDevice) {
                 if is_active {
                     clear_active_device(&state_clone);
                 }
-                toast_overlay.add_toast(adw::Toast::new(&format!("{name} can be removed")));
+                toast_overlay.add_toast(text_toast(&format!("{name} can be removed")));
             }
             Err(err) => {
                 banner.set_title(&format!("Could not eject {name}: {err}"));
