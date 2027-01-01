@@ -26,9 +26,12 @@ pub struct ImportBar {
     dest_popover: gtk::Popover,
     presets_box: gtk::Box,
     options_dialog: adw::Dialog,
+    folders_group: adw::PreferencesGroup,
     template_row: adw::ComboRow,
     delete_row: adw::SwitchRow,
     delete_notice: gtk::Box,
+    delete_notice_label: gtk::Label,
+    options_btn: gtk::Button,
     import_btn: gtk::Button,
     progress_label: gtk::Label,
     time_left_label: gtk::Label,
@@ -139,12 +142,12 @@ impl ImportBar {
             .css_classes(["error"])
             .build();
         delete_notice.append(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
-        delete_notice.append(
-            &gtk::Label::builder()
-                .label("Originals will be deleted")
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .build(),
-        );
+        delete_notice.set_tooltip_text(Some("Originals will be deleted"));
+        let delete_notice_label = gtk::Label::builder()
+            .label("Originals will be deleted")
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        delete_notice.append(&delete_notice_label);
         controls.append(&delete_notice);
 
         // Options dialog, kept for the lifetime of the bar so choices persist.
@@ -153,6 +156,9 @@ impl ImportBar {
         let options_dialog: adw::Dialog = builder
             .object("import_options_dialog")
             .expect("import_options_dialog missing");
+        let folders_group: adw::PreferencesGroup = builder
+            .object("folders_group")
+            .expect("folders_group missing");
         let template_row: adw::ComboRow = builder
             .object("template_row")
             .expect("template_row missing");
@@ -229,9 +235,12 @@ impl ImportBar {
             dest_popover: dest_popover.clone(),
             presets_box,
             options_dialog,
+            folders_group,
             template_row,
             delete_row,
             delete_notice,
+            delete_notice_label,
+            options_btn: options_btn.clone(),
             import_btn,
             progress_label,
             time_left_label,
@@ -336,6 +345,18 @@ impl ImportBar {
         }
 
         bar
+    }
+
+    /// Shorten labels so the bar fits a narrow window.
+    pub fn set_compact(&self, compact: bool) {
+        self.options_btn.set_label(if compact {
+            "_Options…"
+        } else {
+            "Import _Options…"
+        });
+        self.delete_notice_label.set_visible(!compact);
+        self.dest_label
+            .set_max_width_chars(if compact { 10 } else { 28 });
     }
 
     pub fn set_device_name(&self, name: &str) {
@@ -473,8 +494,10 @@ impl ImportBar {
             &dev_name,
             "DSC_0404.NEF",
         );
-        self.template_row
-            .set_subtitle(&format!("Example: {}", format_short_path(&sample)));
+        let example = format!("Example: {}", format_short_path(&sample));
+        // Group descriptions are parsed as markup.
+        self.folders_group
+            .set_description(Some(&gtk::glib::markup_escape_text(&example)));
     }
 }
 
