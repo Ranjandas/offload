@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ctrl+A` now only selects. It no longer clears the selection when everything is selected.
 - Replaced technical terms with everyday words.
 - Import progress shows how many items are done and about how long is left.
-- File type and import status moved from badges on top of photos to the caption below.
+- File type and import status moved from badges on top of photos to the caption below. File sizes are shown in the list view.
 - The window shows a single welcome page when nothing is connected.
 - Import options open in a dialog instead of a popover.
 - Removing a camera's import folder in Preferences can be undone.
@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Messages are no longer blank when a device or folder name contains `&` or `<`.
 - Opening Offload again returns to the open window instead of adding a second one.
 - A memory card no longer also appears as a "Mass Storage Camera".
+- The memory card icon is now visible in the light style.
 
 ## [0.1.1] - 2027-01-01
 

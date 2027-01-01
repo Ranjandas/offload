@@ -817,7 +817,6 @@ impl MediaBrowser {
                 status,
                 Some(entry.type_label().to_string()),
                 date,
-                Some(format_bytes(entry.item.total_size())),
             ]));
 
             this.request_thumbnail(&entry, &picture);

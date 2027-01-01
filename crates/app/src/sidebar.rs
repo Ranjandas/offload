@@ -402,7 +402,7 @@ impl SidebarController {
 
         let icon_name = match dev.info.kind {
             DeviceKind::UsbCamera => "camera-photo-symbolic",
-            DeviceKind::SdCard => "media-flash-sd-mmc-symbolic",
+            DeviceKind::SdCard => "media-flash-symbolic",
             DeviceKind::LocalFolder => "folder-symbolic",
         };
         let icon = gtk::Image::from_icon_name(icon_name);
